@@ -41,6 +41,7 @@ test('CJK comes from packs, everything else from the original', async () => {
     const {map, gm, originalCalls} = fakeMap();
     const handle = installCjkGlyphPacks(map, {fetchArrayBuffer});
     assert.equal(handle.active, true);
+    assert.equal(handle.library, 'maplibre');
     for (const ch of '서울가각A1') {
         const r = await gm._downloadAndCacheRangePromise(STACK, ch);
         assert.equal(r.id, ch);
@@ -101,4 +102,61 @@ test('warns when the map draws CJK locally', () => {
     installCjkGlyphPacks(map, {fetchArrayBuffer});
     console.warn = warn;
     assert.match(said, /localIdeographFontFamily/);
+});
+
+// --- Mapbox GL JS 3.x: getGlyphs() with a range loader (shape of src/render/glyph_manager.ts) ---
+
+function fakeMapbox({local = () => false} = {}) {
+    const rangeLoads = [];
+    const gm = {
+        entries: {},
+        localGlyphs: {supports: local},
+        glyphLoader: {},
+        getGlyphs: function original(glyphs, callback) {
+            const result = {};
+            for (const stack in glyphs) {
+                result[stack] = {glyphs: {}};
+                const entry = this.entries[stack] || (this.entries[stack] = {glyphs: {}, requests: {}, ranges: {}});
+                for (const id of glyphs[stack]) {
+                    if (entry.glyphs[id] === undefined) {
+                        rangeLoads.push(id >> 8);
+                        entry.glyphs[id] = null;
+                    }
+                    const g = entry.glyphs[id];
+                    result[stack].glyphs[id] = g && {id: g.id, bitmap: g.bitmap.clone(), metrics: g.metrics};
+                }
+            }
+            callback(null, result);
+        }
+    };
+    const map = {version: '3.37.0', style: {glyphManager: gm}, getStyle: () => ({metadata: {'glyph-packs': 'packs'}}),
+        on() {}, off() {}};
+    return {map, gm, rangeLoads};
+}
+
+const getGlyphs = (gm, glyphs) => new Promise((res, rej) => gm.getGlyphs(glyphs, (e, r) => e ? rej(e) : res(r)));
+
+test('Mapbox: CJK from packs, the rest through range loads', async () => {
+    const {map, gm, rangeLoads} = fakeMapbox();
+    const handle = installCjkGlyphPacks(map, {fetchArrayBuffer});
+    assert.equal(handle.library, 'mapbox');
+    const ids = [...'서울가A1'].map((c) => c.codePointAt(0));
+    const r = await getGlyphs(gm, {[STACK]: ids});
+    for (const id of ids.slice(0, 3)) {
+        const g = r[STACK].glyphs[id];
+        assert.equal(g.id, id);
+        assert.equal(g.bitmap.width, g.metrics.width + 6);
+    }
+    assert.deepEqual(rangeLoads, [0, 0]);         // only A and 1 went to the glyphs URL
+    assert.equal(handle.stats.packRequests, 1);
+    handle.uninstall();
+    assert.equal(gm.getGlyphs.name, 'original');
+});
+
+test('Mapbox: glyphs the map draws locally are not taken from packs', async () => {
+    const {map, gm, rangeLoads} = fakeMapbox({local: (id) => id >= 0xAC00 && id <= 0xD7A3});
+    const handle = installCjkGlyphPacks(map, {fetchArrayBuffer});
+    await getGlyphs(gm, {[STACK]: ['가'.codePointAt(0)]});
+    assert.equal(handle.stats.packRequests, 0);
+    assert.deepEqual(rangeLoads, [0xAC]);
 });

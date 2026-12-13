@@ -19,9 +19,9 @@ export interface Handle {
     stats: PackStats;
     /** false when this map library version has no known glyph hook; the map then works as before */
     active: boolean;
+    library: 'maplibre' | 'mapbox' | null;
     uninstall(): void;
 }
 
-/** Turns CJK glyph packs on for a MapLibre GL JS map. */
+/** Turns CJK glyph packs on for a MapLibre GL JS 6.x or Mapbox GL JS 3.x map. */
 export function installCjkGlyphPacks(map: unknown, options?: InstallOptions): Handle;
-export function installMapLibre(map: unknown, options?: InstallOptions): Handle;

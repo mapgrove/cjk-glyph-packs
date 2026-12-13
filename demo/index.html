@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <title>cjk-glyph-packs demo</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<script>
+  // ?lib=mapbox runs the same page on Mapbox GL JS (vendor/mapbox/), otherwise MapLibre (vendor/)
+  window.LIB = new URLSearchParams(location.search).get('lib') === 'mapbox' ? 'mapbox' : 'maplibre';
+  document.write(LIB === 'mapbox'
+    ? '<link rel="stylesheet" href="vendor/mapbox/mapbox-gl.css"><script src="vendor/mapbox/mapbox-gl.js"><\/script>'
+    : '<link rel="stylesheet" href="vendor/maplibre-gl.css">');
+</script>
 <style>
   html, body, #map { margin: 0; height: 100%; }
   #panel { position: absolute; top: 8px; left: 8px; background: #fff; padding: 8px 10px; font: 13px/1.5 system-ui, sans-serif;
@@ -19,7 +25,9 @@
 </div>
 <script type="module">
 // Data comes from demo/prepare.sh; MapLibre from demo/vendor (see README).
-import * as maplibregl from './vendor/maplibre-gl.mjs';
+const gl = window.LIB === 'mapbox' ? window.mapboxgl : await import('./vendor/maplibre-gl.mjs');
+// Mapbox GL JS draws nothing without a valid access token: ?lib=mapbox&token=pk...
+if (window.LIB === 'mapbox') gl.accessToken = new URLSearchParams(location.search).get('token') || '';
 import {installCjkGlyphPacks} from '../src/index.js';
 
 const params = new URLSearchParams(location.search);
@@ -43,7 +51,7 @@ box.onchange = () => {
 };
 
 const here = new URL('.', location.href).href;
-const map = new maplibregl.Map({
+const map = new gl.Map({
     container: 'map', center, zoom,
     localIdeographFontFamily: false,   // let MapLibre fetch CJK glyphs instead of drawing them locally
     style: {
@@ -64,7 +72,7 @@ const handle = usePacks ? installCjkGlyphPacks(map) : null;
 map.on('idle', () => {
     const files = performance.getEntriesByType('resource').filter((r) => /\/data\/(glyphs|packs)\//.test(r.name));
     const kb = files.reduce((s, r) => s + (r.encodedBodySize || r.transferSize || 0), 0) / 1024;
-    document.getElementById('stats').textContent = `MapLibre ${map.version} · ${files.length} glyph requests · ${kb.toFixed(0)} KB` +
+    document.getElementById('stats').textContent = `${window.LIB} ${map.version} · ${files.length} glyph requests · ${kb.toFixed(0)} KB` +
         (handle ? ` (packs ${handle.stats.packRequests}, other ranges ${new Set(files.filter((r) => /\/glyphs\//.test(r.name)).map((r) => r.name)).size})` : '');
     window.__result = {requests: files.length, kb, stats: handle?.stats};
 });
