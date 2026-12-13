@@ -9,18 +9,33 @@ already serve.
 
 ![Loading one screen of Seoul labels: 256-codepoint ranges (top) vs cjk-glyph-packs (bottom)](docs/media/loading.gif)
 
-*Same page, font, labels and POI icons over an OpenStreetMap base map, with a cold cache on a network throttled to
-4 Mbps and 100 ms. The panel on the right lists every glyph request as the browser saw it.*
+*Same page, font, labels and POI icons over an OpenStreetMap base map, served over HTTP/2 with a cold cache on a
+network throttled to 100 Mbps and 50 ms (about the global median for mobile). The panel on the right lists every
+glyph request as the browser saw it.*
 
 | One screen of Seoul (z15 tile, 3,365 labels, 659 distinct characters) | 256-codepoint ranges | cjk-glyph-packs |
 |---|---|---|
 | Glyph requests | 60 | **11** (1 index, 7 packs, 3 non-CJK ranges) |
 | Transferred (gzip) | 5,513 KB | **925 KB** |
 | Uncompressed | 8,560 KB | **1,366 KB** |
-| All labels drawn, from navigation (4 Mbps, 100 ms) | 15.4 s | **5.6 s** |
+| Labels drawn, 100 Mbps / 50 ms (median of 5) | 1.46 s | **1.07 s** |
+| Labels drawn, 10 Mbps / 80 ms (median of 5) | 6.34 s | **2.62 s** |
 
-Measured with MapLibre GL JS 6.22.0 and AppleGothic using `demo/record/record.mjs`. The frequency data came from
-Seoul, Daegu and Gwangju labels. Mapbox GL JS 3.37.0 makes the same requests.
+What it saves depends on the network.
+- **Data** is about 5× smaller on every network: 4.5 MB less to download for this screen.
+- **Time** is saved on slow or busy links. At 10 Mbps the labels appear 3.7 s sooner.
+- At a typical 100 Mbps the glyphs arrive about 0.4 s sooner. With a base map loading at the same time, that
+  difference is about the size of the run-to-run variation, so the video above shows both finishing at roughly
+  the same time.
+
+The times are from navigation to the first moment every label is drawn, measured without the base map so that
+only glyphs differ. They were measured with MapLibre GL JS 6.22.0 and AppleGothic using
+`demo/record/record.mjs`, and the frequency data came from Seoul, Daegu and Gwangju labels. Mapbox GL JS 3.37.0
+makes the same requests.
+
+The comparison is with fetching CJK glyphs from your server (`localIdeographFontFamily: false`). By default,
+MapLibre and Mapbox do not download CJK glyphs at all: they draw them with the device's fonts, and labels then
+look different on every OS.
 
 ## Contents
 
@@ -341,9 +356,9 @@ node demo/osm-to-geojson.mjs --bbox 126.94,37.54,127.02,37.59 seoul.json > label
 ```bash
 npm run build
 demo/prepare.sh "<glyph folder of one font stack>" "<fontstack>" labels.geojson [frequency.tsv]
-node demo/serve.mjs 8766            # gzip, no caching, like a cold visit
-# open http://localhost:8766/demo/?font=<fontstack>
-#   add &packs=0 for the default behaviour
+node demo/serve.mjs 8766 --h2       # HTTP/2 with gzip and no caching, like a CDN on a cold visit
+# open https://localhost:8766/demo/?font=<fontstack> (self-signed certificate)
+#   add &packs=0 to load 256-codepoint ranges instead of packs
 #   add &bbox=w,s,e,n to keep only the labels inside a box
 #   add &basemap=0 for a plain background
 ```
@@ -357,7 +372,7 @@ For Mapbox GL JS, copy `mapbox-gl.js` and `mapbox-gl.css` into `demo/vendor/mapb
 To record the video yourself, using headless Chrome and no other dependencies:
 
 ```bash
-node demo/record/record.mjs --mbps 4 --rtt 100 --out docs/media/loading.gif
+node demo/record/record.mjs --base https://localhost:8766/demo/ --mbps 100 --rtt 50 --out docs/media/loading.gif
 ```
 
 ## Development

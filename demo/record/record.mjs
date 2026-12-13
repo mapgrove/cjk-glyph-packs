@@ -2,7 +2,7 @@
 // network, and writes a side-by-side GIF. No dependencies: Chrome DevTools Protocol over Node's WebSocket.
 //
 //   node demo/serve.mjs 8766 &
-//   node demo/record/record.mjs [--chrome <path>] [--mbps 4] [--rtt 100] [--out docs/media/loading.gif]
+//   node demo/record/record.mjs [--chrome <path>] [--mbps 100] [--rtt 50] [--out docs/media/loading.gif]
 //
 // Writes the frames under demo/data/frames/ and the GIF; prints the measured numbers as JSON.
 
@@ -16,8 +16,8 @@ const {values: opt} = parseArgs({options: {
     chrome: {type: 'string', default: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'},
     base: {type: 'string', default: 'http://localhost:8766/demo/'},
     query: {type: 'string', default: 'bbox=126.968994,37.561997,126.979980,37.570705'},
-    mbps: {type: 'string', default: '4'},
-    rtt: {type: 'string', default: '100'},
+    mbps: {type: 'string', default: '100'},
+    rtt: {type: 'string', default: '50'},
     out: {type: 'string', default: 'docs/media/loading.gif'},
     width: {type: 'string', default: '900'},
     height: {type: 'string', default: '560'}
@@ -29,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // --- Chrome ---
 const profile = mkdtempSync(join(tmpdir(), 'cjk-record-'));
 const chrome = spawn(opt.chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--mute-audio',
+    '--use-angle=swiftshader', '--ignore-certificate-errors', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--mute-audio',
     '--no-first-run', '--no-default-browser-check', 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
 const wsUrl = await new Promise((res, rej) => {
     let buf = '';
@@ -111,6 +111,8 @@ async function record(name, query) {
     return {result, frames};
 }
 
+// one unrecorded load first, so neither recording pays for Chrome's and the base map's first connection
+await record('warmup', `${opt.query}&packs=0`);
 const ranges = await record('ranges', `${opt.query}&packs=0`);
 const packs = await record('packs', opt.query);
 
@@ -125,7 +127,7 @@ for (let i = 0; i < 600 && !gif; i++) {
     await sleep(500);
     gif = await evaluate(s, 'window.__gif');
 }
-writeFileSync(join(repo, opt.out), Buffer.from(gif, 'base64'));
+writeFileSync(resolve(repo, opt.out), Buffer.from(gif, 'base64'));
 console.log(JSON.stringify({ranges: ranges.result, packs: packs.result, gif: opt.out,
     gifKB: Math.round(Buffer.from(gif, 'base64').length / 1024)}, null, 2));
 

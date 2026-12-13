@@ -190,7 +190,15 @@ map.on('idle', () => {
     window.__result = {library: window.LIB, packs: usePacks, readyMs: Math.round(readyAt), requests: entries.length,
         transferredKB: Math.round(entries.reduce((s, e) => s + e.encodedBodySize, 0) / 1024),
         uncompressedKB: Math.round(entries.reduce((s, e) => s + e.decodedBodySize, 0) / 1024),
-        stats: handle?.stats ?? null};
+        stats: handle?.stats ?? null,
+        timing: (() => {
+            const all = performance.getEntriesByType('resource');
+            const span = (list) => list.length ? [Math.round(Math.min(...list.map((e) => e.startTime))), Math.round(Math.max(...list.map((e) => e.responseEnd)))] : null;
+            return {glyphs: span(entries), basemap: span(all.filter((e) => /openfreemap/.test(e.name))),
+                labels: span(all.filter((e) => /labels\.geojson/.test(e.name))),
+                basemapRequests: all.filter((e) => /openfreemap/.test(e.name)).length,
+                glyphStalls: entries.map((e) => Math.round(e.requestStart - e.startTime)).sort((x, y) => y - x).slice(0, 3)};
+        })()};
 });
 window.__map = map;
 </script>
