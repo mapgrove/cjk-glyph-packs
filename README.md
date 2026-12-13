@@ -9,15 +9,15 @@ already serve.
 
 ![Loading one screen of Seoul labels: 256-codepoint ranges (top) vs cjk-glyph-packs (bottom)](docs/media/loading.gif)
 
-*Same page, font and labels, with a cold cache on a network throttled to 4 Mbps and 100 ms. The panel on the
-right lists every glyph request as the browser saw it.*
+*Same page, font, labels and POI icons over an OpenStreetMap base map, with a cold cache on a network throttled to
+4 Mbps and 100 ms. The panel on the right lists every glyph request as the browser saw it.*
 
 | One screen of Seoul (z15 tile, 3,365 labels, 659 distinct characters) | 256-codepoint ranges | cjk-glyph-packs |
 |---|---|---|
 | Glyph requests | 60 | **11** (1 index, 7 packs, 3 non-CJK ranges) |
 | Transferred (gzip) | 5,513 KB | **925 KB** |
 | Uncompressed | 8,560 KB | **1,366 KB** |
-| All labels drawn, from navigation (4 Mbps, 100 ms) | 15.1 s | **5.1 s** |
+| All labels drawn, from navigation (4 Mbps, 100 ms) | 15.4 s | **5.6 s** |
 
 Measured with MapLibre GL JS 6.22.0 and AppleGothic using `demo/record/record.mjs`. The frequency data came from
 Seoul, Daegu and Gwangju labels. Mapbox GL JS 3.37.0 makes the same requests.
@@ -330,6 +330,14 @@ The pack format is documented in [docs/format.md](docs/format.md).
 
 ## Demo and the video
 
+The demo draws its own labels (place names, POIs with an icon per category, road names) over OpenFreeMap's
+OpenStreetMap base map with the base map's text removed, so every label on screen uses the glyphs under test.
+Turn the labels from an Overpass / OSM JSON export into the demo's GeoJSON first:
+
+```bash
+node demo/osm-to-geojson.mjs --bbox 126.94,37.54,127.02,37.59 seoul.json > labels.geojson
+```
+
 ```bash
 npm run build
 demo/prepare.sh "<glyph folder of one font stack>" "<fontstack>" labels.geojson [frequency.tsv]
@@ -337,6 +345,7 @@ node demo/serve.mjs 8766            # gzip, no caching, like a cold visit
 # open http://localhost:8766/demo/?font=<fontstack>
 #   add &packs=0 for the default behaviour
 #   add &bbox=w,s,e,n to keep only the labels inside a box
+#   add &basemap=0 for a plain background
 ```
 
 First copy `maplibre-gl.mjs`, `maplibre-gl-worker.mjs`, `maplibre-gl-shared.mjs` and `maplibre-gl.css` from

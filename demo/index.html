@@ -84,22 +84,73 @@ if (params.get('bbox')) {
 }
 
 const here = new URL('.', location.href).href;
+
+// Base map: OpenFreeMap's OpenStreetMap vector tiles (no key), without its own text and icon layers, so every
+// label on screen comes from our labels and our glyphs. ?basemap=0 for a plain background.
+let basemap = {sources: {}, layers: [{id: 'bg', type: 'background', paint: {'background-color': '#f4f1ea'}}]};
+if (params.get('basemap') !== '0') {
+    try {
+        const s = await (await fetch('https://tiles.openfreemap.org/styles/liberty')).json();
+        basemap = {sources: s.sources, layers: s.layers.filter((l) => l.type !== 'symbol')};
+    } catch (e) {
+        console.warn('base map unavailable, using a plain background', e);
+    }
+}
+
+// POI colour per class (see demo/osm-to-geojson.mjs); the icon is drawn here, so no sprite is needed
+const CLASS_COLORS = {food: '#e8710a', cafe: '#a0522d', shop: '#8e44ad', transit: '#1a73e8', health: '#d93025',
+    education: '#795548', culture: '#0b8043', lodging: '#c2185b', park: '#2e7d32', public: '#455a64',
+    office: '#7f8c8d', other: '#9aa0a6'};
+const textColor = ['match', ['get', 'class'], ...Object.entries(CLASS_COLORS).flat(), '#555'];
+const poiRank = ['match', ['get', 'class'], 'transit', 1, 'culture', 2, 'public', 3, 'park', 4, 'education', 5,
+    'health', 6, 'lodging', 7, 'food', 8, 'cafe', 9, 'shop', 10, 11];
+const halo = {'text-halo-color': 'rgba(255,255,255,0.95)', 'text-halo-width': 1.4};
+
 const map = new gl.Map({
-    container: 'map', center, zoom, attributionControl: false,
+    container: 'map', center, zoom,
+    attributionControl: {compact: true},
     localIdeographFontFamily: false,   // let the map fetch CJK glyphs instead of drawing them locally
     style: {
         version: 8,
         glyphs: `${here}data/glyphs/{fontstack}/{range}.pbf`,
         metadata: {'glyph-packs': `${here}data/packs`},
-        sources: {labels: {type: 'geojson', data: labels}},
+        sources: {...basemap.sources, labels: {type: 'geojson', data: labels}},
         layers: [
-            {id: 'bg', type: 'background', paint: {'background-color': '#f4f1ea'}},
-            {id: 'labels', type: 'symbol', source: 'labels',
-             layout: {'text-field': ['get', 'name'], 'text-font': [FONT], 'text-size': 14},
-             paint: {'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.5}}
+            ...basemap.layers,
+            {id: 'road-names', type: 'symbol', source: 'labels', filter: ['==', ['get', 'kind'], 'road'],
+             layout: {'text-field': ['get', 'name'], 'text-font': [FONT], 'text-size': 11, 'symbol-sort-key': 20},
+             paint: {'text-color': '#6b6b6b', ...halo}},
+            {id: 'pois', type: 'symbol', source: 'labels', filter: ['==', ['get', 'kind'], 'poi'],
+             layout: {'icon-image': ['concat', 'poi-', ['get', 'class']], 'icon-allow-overlap': false,
+                      'text-field': ['get', 'name'], 'text-font': [FONT], 'text-size': 12,
+                      'text-anchor': 'top', 'text-offset': [0, 0.75],
+                      'symbol-sort-key': poiRank},
+             paint: {'text-color': textColor, ...halo}},
+            {id: 'places', type: 'symbol', source: 'labels', filter: ['==', ['get', 'kind'], 'place'],
+             layout: {'text-field': ['get', 'name'], 'text-font': [FONT], 'text-size': 15, 'symbol-sort-key': 0},
+             paint: {'text-color': '#2b2b2b', 'text-halo-color': '#fff', 'text-halo-width': 2}}
         ]
     }
 });
+
+// one round POI marker per class, registered as soon as the style is parsed (before the first labels are
+// laid out; an icon added later would leave an empty slot until the tile is laid out again)
+function poiIcon(color) {
+    const size = 22, r = 8, c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const dot = (radius, fill) => { ctx.beginPath(); ctx.arc(size / 2, size / 2, radius, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); };
+    dot(r + 1.5, '#fff');
+    dot(r, color);
+    dot(2.6, '#fff');
+    return ctx.getImageData(0, 0, size, size);
+}
+map.on('style.load', () => {
+    for (const [cls, color] of Object.entries(CLASS_COLORS)) {
+        if (!map.hasImage(`poi-${cls}`)) map.addImage(`poi-${cls}`, poiIcon(color), {pixelRatio: 1.4});
+    }
+});
+
 const handle = usePacks ? installCjkGlyphPacks(map) : null;
 $('sub').textContent = `${window.LIB === 'mapbox' ? 'Mapbox GL JS' : 'MapLibre GL JS'} ${map.version} · ${FONT}`;
 
