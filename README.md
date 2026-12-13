@@ -7,8 +7,6 @@
 plugin for **MapLibre GL JS** and **Mapbox GL JS**, with a CLI that builds everything from the glyph PBFs you
 already serve.
 
-[한국어 README](README.ko.md)
-
 ![Loading one screen of Seoul labels: 256-codepoint ranges (top) vs cjk-glyph-packs (bottom)](docs/media/loading.gif)
 
 *Same page, font and labels, with a cold cache on a network throttled to 4 Mbps and 100 ms. The panel on the
