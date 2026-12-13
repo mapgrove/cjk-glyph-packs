@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>compose</title></head>
+<body style="margin:0;background:#000">
+<canvas id="c"></canvas>
+<script type="module">
+// Stacks the two recordings (demo/data/frames/) on one clock and encodes an animated GIF.
+// Stacked rather than side by side so the network panel stays readable at README width (~880px).
+const FPS = 8, SCALE = 0.98, CAPTION = 34, GAP = 6, HOLD = 2;
+const {ranges, packs, caption} = await (await fetch('../data/frames/index.json')).json();
+const load = (dir, f) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = `../data/frames/${dir}/${f.file}`; });
+const runs = [];
+for (const [dir, rec, label] of [['ranges', ranges, 'today: 256-codepoint ranges'], ['packs', packs, 'with cjk-glyph-packs']]) {
+    runs.push({label, frames: rec.frames, images: await Promise.all(rec.frames.map((f) => load(dir, f))),
+        done: rec.result.readyMs / 1000});
+}
+const fw = Math.round(runs[0].images[0].width * SCALE), fh = Math.round(runs[0].images[0].height * SCALE);
+const W = fw, H = fh * 2 + GAP + CAPTION;
+const canvas = document.getElementById('c');
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext('2d', {willReadFrequently: true});
+// from navigation to a little after the slower run has drawn every label
+const end = Math.max(...runs.map((r) => r.done)) + HOLD;
+
+function drawAt(t) {
+    ctx.fillStyle = '#111418'; ctx.fillRect(0, 0, W, H);
+    runs.forEach((r, k) => {
+        let i = 0;   // frames before navigation show the blank page, so start from the first one
+        while (i + 1 < r.frames.length && r.frames[i + 1].t <= t) i++;
+        ctx.drawImage(r.images[i], 0, k * (fh + GAP), fw, fh);
+    });
+    ctx.fillStyle = '#d7dde4'; ctx.font = '600 14px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+    const y = fh * 2 + GAP + CAPTION / 2;
+    ctx.fillText(`t = ${t.toFixed(1)} s`, 12, y);
+    ctx.fillStyle = '#8a96a3'; ctx.font = '13px system-ui, sans-serif';
+    ctx.fillText(caption, 92, y);
+    return ctx.getImageData(0, 0, W, H).data;
+}
+
+// --- palette: the 255 most common colours (5 bits per channel); index 0 is "unchanged" (transparent) ---
+const hist = new Uint32Array(32768);
+for (let t = 0; t <= end; t += 1) {
+    const px = drawAt(t);
+    for (let p = 0; p < px.length; p += 8) hist[((px[p] >> 3) << 10) | ((px[p + 1] >> 3) << 5) | (px[p + 2] >> 3)]++;
+}
+const top = [...hist.keys()].filter((k) => hist[k]).sort((a, b) => hist[b] - hist[a]).slice(0, 255);
+const pal = top.map((k) => [((k >> 10) & 31) * 8 + 4, ((k >> 5) & 31) * 8 + 4, (k & 31) * 8 + 4]);
+const lut = new Int16Array(32768).fill(-1);
+function nearest(k) {
+    if (lut[k] >= 0) return lut[k];
+    const r = ((k >> 10) & 31) * 8 + 4, g = ((k >> 5) & 31) * 8 + 4, b = (k & 31) * 8 + 4;
+    let best = 0, bd = Infinity;
+    pal.forEach(([pr, pg, pb], i) => {
+        const d = (pr - r) ** 2 * 3 + (pg - g) ** 2 * 4 + (pb - b) ** 2 * 2;
+        if (d < bd) { bd = d; best = i; }
+    });
+    return (lut[k] = best + 1);
+}
+
+// --- GIF writer ---
+const out = [];
+const byte = (b) => out.push(b & 255), word = (w) => { byte(w); byte(w >> 8); };
+const str = (s) => [...s].forEach((c) => byte(c.charCodeAt(0)));
+str('GIF89a'); word(W); word(H); byte(0xf7); byte(0); byte(0);
+for (let i = 0; i < 256; i++) { const c = i === 0 ? [0, 0, 0] : pal[i - 1] ?? [0, 0, 0]; byte(c[0]); byte(c[1]); byte(c[2]); }
+str('\x21\xff\x0bNETSCAPE2.0'); byte(3); byte(1); word(0); byte(0);   // loop forever
+
+function lzw(indices) {
+    const MIN = 8, CLEAR = 256, EOI = 257;
+    const bytes = []; let cur = 0, nbits = 0, size = MIN + 1;
+    const emit = (code) => { cur |= code << nbits; nbits += size; while (nbits >= 8) { bytes.push(cur & 255); cur >>= 8; nbits -= 8; } };
+    let dict = new Map(), next = EOI + 1;
+    emit(CLEAR);
+    let prefix = indices[0];
+    for (let i = 1; i < indices.length; i++) {
+        const k = indices[i], key = prefix * 256 + k, hit = dict.get(key);
+        if (hit !== undefined) { prefix = hit; continue; }
+        emit(prefix);
+        if (next < 4096) {
+            dict.set(key, next++);
+            if (next > (1 << size) && size < 12) size++;
+        } else { emit(CLEAR); dict = new Map(); next = EOI + 1; size = MIN + 1; }
+        prefix = k;
+    }
+    emit(prefix); emit(EOI);
+    if (nbits > 0) bytes.push(cur & 255);
+    byte(MIN);
+    for (let i = 0; i < bytes.length; i += 255) { const n = Math.min(255, bytes.length - i); byte(n); for (let j = 0; j < n; j++) byte(bytes[i + j]); }
+    byte(0);
+}
+
+let prev = null;
+const steps = Math.ceil(end * FPS);
+for (let f = 0; f <= steps; f++) {
+    const px = drawAt(f / FPS);
+    const idx = new Uint8Array(W * H);
+    for (let i = 0, p = 0; i < idx.length; i++, p += 4) idx[i] = nearest(((px[p] >> 3) << 10) | ((px[p + 1] >> 3) << 5) | (px[p + 2] >> 3));
+    const frame = new Uint8Array(idx);
+    if (prev) for (let i = 0; i < idx.length; i++) if (idx[i] === prev[i]) frame[i] = 0;
+    prev = idx;
+    byte(0x21); byte(0xf9); byte(4); byte(prev && f ? 0x05 : 0x04); word(f === steps ? 300 : Math.round(100 / FPS)); byte(0); byte(0);
+    byte(0x2c); word(0); word(0); word(W); word(H); byte(0);
+    lzw(frame);
+}
+byte(0x3b);
+let bin = '';
+const u8 = Uint8Array.from(out);
+for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+window.__gif = btoa(bin);
+</script>
+</body></html>

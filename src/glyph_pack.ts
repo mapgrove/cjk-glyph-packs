@@ -1,14 +1,26 @@
 // A pack file (docs/format.md). Its Glyph messages use the same field numbers as today's glyph PBFs.
 
-import {Reader} from './pbf.js';
+import {Reader} from './pbf.ts';
+import {toBytes} from './glyph_index.ts';
 
-export const BORDER = 3;  // GLYPH_PBF_BORDER in MapLibre and Mapbox GL: SDF margin around the ink box
+/** GLYPH_PBF_BORDER in MapLibre and Mapbox GL: SDF margin around the ink box. */
+export const BORDER = 3;
+export const FORMAT = 'r8-24';
 
-/** @returns {Map<number, {id, bitmap: Uint8Array|null, width, height, left, top, advance}>} by codepoint */
-export function readPack(arrayBuffer) {
-    const glyphs = new Map();
+export interface PackGlyph {
+    id: number;
+    bitmap: Uint8Array | null;
+    width: number;
+    height: number;
+    left: number;
+    top: number;
+    advance: number;
+}
+
+export function readPack(data: ArrayBuffer | Uint8Array): Map<number, PackGlyph> {
+    const glyphs = new Map<number, PackGlyph>();
     let format = '';
-    new Reader(new Uint8Array(arrayBuffer)).fields((tag, wt, r) => {
+    new Reader(toBytes(data)).fields((tag, wt, r) => {
         if (tag === 1) {
             const v = r.varint();
             if (v !== 1) throw new Error(`pack spec_version ${v} is not 1`);
@@ -18,12 +30,12 @@ export function readPack(arrayBuffer) {
             glyphs.set(g.id, g);
         }
     });
-    if (format !== 'r8-24') throw new Error(`pack format "${format}" is not r8-24`);
+    if (format !== FORMAT) throw new Error(`pack format "${format}" is not ${FORMAT}`);
     return glyphs;
 }
 
-function readGlyph(r) {
-    const g = {id: 0, bitmap: null, width: 0, height: 0, left: 0, top: 0, advance: 0};
+export function readGlyph(r: Reader): PackGlyph {
+    const g: PackGlyph = {id: 0, bitmap: null, width: 0, height: 0, left: 0, top: 0, advance: 0};
     r.fields((tag, wt, rr) => {
         if (tag === 1) g.id = rr.varint();
         else if (tag === 2) g.bitmap = rr.bytes();

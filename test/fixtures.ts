@@ -2,12 +2,12 @@
 import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fBytes, fDouble, fString, fVarint, varint} from '../tools/pbf_write.js';
+import {fBytes, fDouble, fString, fVarint, varint} from '../tools/pbf_write.ts';
 
-export function glyphMessage(cp) {
+export function glyphMessage(cp: number): Buffer {
     const width = 10 + (cp % 7), height = 12, w = width + 6, h = height + 6;
     const bitmap = Buffer.alloc(w * h, cp % 251);
-    const zz = (n) => (n << 1) ^ (n >> 31);
+    const zz = (n: number) => (n << 1) ^ (n >> 31);
     return Buffer.concat([fVarint(1, cp), fBytes(2, bitmap), fVarint(3, width), fVarint(4, height),
         fVarint(5, zz(1)), fVarint(6, zz(-cp % 9)), fVarint(7, 24)]);
 }

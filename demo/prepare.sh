@@ -10,5 +10,5 @@ GLYPHS=$1; STACK=$2; LABELS=$3; FREQ=${4:-}
 mkdir -p data/glyphs
 rm -rf "data/glyphs/$STACK"; cp -R "$GLYPHS" "data/glyphs/$STACK"
 cp "$LABELS" data/labels.geojson
-if [ -z "$FREQ" ]; then node ../bin/cli.js count --out data/frequency.tsv data/labels.geojson; FREQ=data/frequency.tsv; fi
-node ../bin/cli.js build --glyphs "data/glyphs/$STACK" --fontstack "$STACK" --frequency "$FREQ" --out data/packs
+if [ -z "$FREQ" ]; then node ../dist/bin/cli.js count --out data/frequency.tsv data/labels.geojson; FREQ=data/frequency.tsv; fi
+node ../dist/bin/cli.js build --glyphs "data/glyphs/$STACK" --fontstack "$STACK" --frequency "$FREQ" --out data/packs

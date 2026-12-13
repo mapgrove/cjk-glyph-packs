@@ -9,24 +9,29 @@
 import {readFileSync} from 'node:fs';
 import {basename} from 'node:path';
 
-export function countLabels(paths, fields = ['name']) {
-    const counts = new Map();
+export interface Counts {
+    counts: Map<number, number>;
+    labels: number;
+}
+
+export function countLabels(paths: string[], fields: string[] = ['name']): Counts {
+    const counts = new Map<number, number>();
     let labels = 0;
-    const add = (text) => {
+    const add = (text: unknown) => {
         if (typeof text !== 'string' || !text) return;
         labels++;
         for (const ch of text) {
             if (/\s/u.test(ch)) continue;
-            const cp = ch.codePointAt(0);
-            counts.set(cp, (counts.get(cp) || 0) + 1);
+            const cp = ch.codePointAt(0)!;
+            counts.set(cp, (counts.get(cp) ?? 0) + 1);
         }
     };
     for (const path of paths) {
         const text = readFileSync(path, 'utf8');
         if (/\.(geo)?json$/i.test(path)) {
-            const data = JSON.parse(text);
-            const items = data.features ? data.features.map((f) => f.properties || {})
-                : (data.elements || []).map((e) => e.tags || {});
+            const data = JSON.parse(text) as {features?: Array<{properties?: Record<string, unknown>}>; elements?: Array<{tags?: Record<string, unknown>}>};
+            const items = data.features ? data.features.map((f) => f.properties ?? {})
+                : (data.elements ?? []).map((e) => e.tags ?? {});
             for (const props of items) for (const f of fields) add(props[f]);
         } else {
             for (const line of text.split('\n')) add(line.trim());
@@ -35,12 +40,12 @@ export function countLabels(paths, fields = ['name']) {
     return {counts, labels};
 }
 
-export function formatFrequency({counts, labels}, paths, fields) {
+export function formatFrequency({counts, labels}: Counts, paths: string[], fields: string[]): string {
     const lines = [
         `# source: ${paths.map((p) => basename(p)).join(', ')}`,
         `# fields: ${fields.join(',')}`,
         `# labels: ${labels}`,
-        `# unicode: ${process.versions.unicode || ''}`,
+        `# unicode: ${process.versions.unicode ?? ''}`,
         `# counted: ${new Date().toISOString().slice(0, 10)}`
     ];
     const rows = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0]);

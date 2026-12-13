@@ -1,16 +1,20 @@
 // Turns a pack glyph into the StyleGlyph object MapLibre and Mapbox GL hand to their workers.
 
-import {BORDER} from './glyph_pack.js';
+import {BORDER, type PackGlyph} from './glyph_pack.ts';
 
 /** Same fields as the libraries' AlphaImage, which neither exports. */
 class AlphaImage {
-    constructor(width, height, data) {
+    width: number;
+    height: number;
+    data: Uint8Array;
+
+    constructor(width: number, height: number, data?: Uint8Array) {
         this.width = width;
         this.height = height;
-        this.data = data || new Uint8Array(width * height);
+        this.data = data ?? new Uint8Array(width * height);
     }
 
-    clone() {
+    clone(): AlphaImage {
         return new AlphaImage(this.width, this.height, new Uint8Array(this.data));
     }
 }
@@ -18,7 +22,13 @@ class AlphaImage {
 // Under their own key the worker rebuilds this as the library's real AlphaImage.
 Object.defineProperty(AlphaImage, '_classRegistryKey', {value: 'AlphaImage'});
 
-export function toStyleGlyph(g) {
+export interface StyleGlyph {
+    id: number;
+    bitmap: AlphaImage;
+    metrics: {width: number; height: number; left: number; top: number; advance: number};
+}
+
+export function toStyleGlyph(g: PackGlyph | null): StyleGlyph | null {
     if (!g) return null;
     const w = g.width + 2 * BORDER, h = g.height + 2 * BORDER;
     const data = g.bitmap && g.bitmap.length === w * h ? new Uint8Array(g.bitmap) : undefined;

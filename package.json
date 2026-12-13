@@ -3,15 +3,78 @@
   "version": "0.1.0",
   "description": "Load CJK map-label glyphs in a few frequency-ordered packs instead of dozens of 256-codepoint ranges. Drop-in for MapLibre GL JS and Mapbox GL JS; builds from your existing glyph PBFs.",
   "license": "BSD-3-Clause",
+  "author": "mapgrove",
+  "homepage": "https://github.com/mapgrove/cjk-glyph-packs#readme",
+  "bugs": {
+    "url": "https://github.com/mapgrove/cjk-glyph-packs/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mapgrove/cjk-glyph-packs.git"
+  },
+  "keywords": [
+    "maplibre",
+    "mapbox",
+    "glyphs",
+    "sdf",
+    "cjk",
+    "korean",
+    "chinese",
+    "japanese",
+    "fonts"
+  ],
   "type": "module",
-  "exports": {".": "./src/index.js"},
-  "types": "./src/index.d.ts",
-  "bin": {"cjk-glyph-packs": "./bin/cli.js"},
-  "files": ["src", "tools", "bin", "docs"],
-  "engines": {"node": ">=20"},
-  "peerDependencies": {"maplibre-gl": "6.x", "mapbox-gl": "3.x"},
-  "peerDependenciesMeta": {"maplibre-gl": {"optional": true}, "mapbox-gl": {"optional": true}},
-  "keywords": ["maplibre", "mapbox", "glyphs", "sdf", "cjk", "korean", "chinese", "japanese", "fonts"],
-  "repository": {"type": "git", "url": "git+https://github.com/mapgrove/cjk-glyph-packs.git"},
-  "scripts": {"test": "node --test test/"}
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./tools/*": {
+      "types": "./dist/tools/*.d.ts",
+      "default": "./dist/tools/*.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "bin": {
+    "cjk-glyph-packs": "dist/bin/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "dist/tools",
+    "dist/bin",
+    "docs/format.md",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p .",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "test": "node --test 'test/*.test.ts'",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "peerDependencies": {
+    "mapbox-gl": "3.x",
+    "maplibre-gl": "6.x"
+  },
+  "peerDependenciesMeta": {
+    "maplibre-gl": {
+      "optional": true
+    },
+    "mapbox-gl": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }

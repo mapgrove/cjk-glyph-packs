@@ -5,25 +5,32 @@ import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-import {Reader} from '../src/pbf.js';
-import {PACK_SIZE} from '../src/glyph_index.js';
-import {FORMAT} from '../src/source.js';
-import {cjkGroup} from './scripts.js';
-import {fBytes, fDouble, fPacked, fString, fVarint} from './pbf_write.js';
+import {Reader} from '../src/pbf.ts';
+import {PACK_SIZE} from '../src/glyph_index.ts';
+import {FORMAT} from '../src/glyph_pack.ts';
+import {cjkGroup, type GroupName} from './scripts.ts';
+import {fBytes, fDouble, fPacked, fString, fVarint} from './pbf_write.ts';
 
 const SPEC_VERSION = 1;
 
-/** Today's glyph PBF -> {glyphs: Map<cp, raw Glyph message>, ascender, descender}. */
-export function readRangePbf(buf) {
-    const out = {glyphs: new Map(), ascender: undefined, descender: undefined};
-    new Reader(new Uint8Array(buf)).fields((tag, wt, r) => {
+export interface RangeFile {
+    /** codepoint -> the raw Glyph message */
+    glyphs: Map<number, Uint8Array>;
+    ascender?: number;
+    descender?: number;
+}
+
+/** Today's glyph PBF (fontnik / sdf-glyph-foundry output). */
+export function readRangePbf(buf: Uint8Array): RangeFile {
+    const out: RangeFile = {glyphs: new Map()};
+    new Reader(buf).fields((tag, wt, r) => {
         if (tag !== 1) return;
         r.message().fields((t, w, s) => {
             if (t === 3) {
                 const raw = s.bytes();
-                let id;
+                let id: number | undefined;
                 new Reader(raw).fields((gt, gw, gr) => { if (gt === 1) id = gr.varint(); });
-                out.glyphs.set(id, raw);
+                if (id !== undefined) out.glyphs.set(id, raw);
             } else if (t === 4 && w === 1) out.ascender = s.double();
             else if (t === 5 && w === 1) out.descender = s.double();
         });
@@ -31,57 +38,71 @@ export function readRangePbf(buf) {
     return out;
 }
 
-/** "U+AC00<TAB>123" lines -> Map<cp, count>. */
-export function readFrequency(text) {
-    const freq = new Map();
+/** "U+AC00<TAB>123" lines -> codepoint -> count. */
+export function readFrequency(text: string): Map<number, number> {
+    const freq = new Map<number, number>();
     for (const line of text.split('\n')) {
         const m = /^U\+([0-9A-Fa-f]+)\t(\d+)/.exec(line);
-        if (m) freq.set(parseInt(m[1], 16), Number(m[2]));
+        if (m) freq.set(parseInt(m[1]!, 16), Number(m[2]));
     }
     return freq;
 }
 
 /** Sorted keys -> (start delta from the previous exclusive end, length) pairs. */
-export function encodeRanges(keys) {
-    const out = [];
+export function encodeRanges(keys: number[]): number[] {
+    const out: number[] = [];
     let prevEnd = 0;
     for (let i = 0; i < keys.length;) {
         let j = i;
-        while (j + 1 < keys.length && keys[j + 1] === keys[j] + 1) j++;
-        out.push(keys[i] - prevEnd, j - i + 1);
-        prevEnd = keys[j] + 1;
+        while (j + 1 < keys.length && keys[j + 1] === keys[j]! + 1) j++;
+        out.push(keys[i]! - prevEnd, j - i + 1);
+        prevEnd = keys[j]! + 1;
         i = j + 1;
     }
     return out;
 }
 
 /** Each run of 256 in pack order, sorted; first value absolute, then differences. */
-export function encodeRanked(ranked) {
-    const out = [];
+export function encodeRanked(ranked: number[]): number[] {
+    const out: number[] = [];
     for (let k = 0; k < ranked.length; k += PACK_SIZE) {
         const chunk = ranked.slice(k, k + PACK_SIZE).sort((a, b) => a - b);
-        chunk.forEach((v, i) => out.push(i ? v - chunk[i - 1] : v));
+        chunk.forEach((v, i) => out.push(i ? v - chunk[i - 1]! : v));
     }
     return out;
 }
 
 /** Pack order: codepoints seen in the frequency data, most frequent first, then the rest by codepoint. */
-export function packOrder(keys, freq) {
+export function packOrder(keys: number[], freq: Map<number, number>): {ranked: number[]; order: number[]} {
     if (keys.length <= PACK_SIZE) return {ranked: [], order: keys};
-    const ranked = keys.filter((k) => freq.get(k) > 0).sort((a, b) => freq.get(b) - freq.get(a) || a - b);
+    const count = (k: number) => freq.get(k) ?? 0;
+    const ranked = keys.filter((k) => count(k) > 0).sort((a, b) => count(b) - count(a) || a - b);
     const seen = new Set(ranked);
     return {ranked, order: ranked.concat(keys.filter((k) => !seen.has(k)))};
 }
 
-/**
- * @param {object} o
- * @param {string} o.glyphsDir  folder with {start}-{end}.pbf for one font stack
- * @param {string} o.fontstack
- * @param {string} o.frequency  text of frequency.tsv
- * @param {string} o.outDir     packs root; writes {outDir}/{fontstack}/index.pbf and {build}/*.pbf
- */
-export function buildPacks({glyphsDir, fontstack, frequency, outDir}) {
-    const glyphs = new Map();
+export interface BuildOptions {
+    /** folder with {start}-{end}.pbf for one font stack */
+    glyphsDir: string;
+    fontstack: string;
+    /** text of frequency.tsv */
+    frequency: string;
+    /** packs root; gets {fontstack}/index.pbf and {fontstack}/{build}/*.pbf */
+    outDir: string;
+}
+
+export interface BuildResult {
+    build: string;
+    glyphs: number;
+    cjkGlyphs: number;
+    groups: Record<string, number>;
+    packs: number;
+    packBytes: number;
+    indexBytes: number;
+}
+
+export function buildPacks({glyphsDir, fontstack, frequency, outDir}: BuildOptions): BuildResult {
+    const glyphs = new Map<number, Uint8Array>();
     let ascender = 0, descender = 0;
     const files = readdirSync(glyphsDir).filter((f) => /^\d+-\d+\.pbf$/.test(f));
     if (!files.length) throw new Error(`no {start}-{end}.pbf files in ${glyphsDir}`);
@@ -92,24 +113,27 @@ export function buildPacks({glyphsDir, fontstack, frequency, outDir}) {
         if (r.descender !== undefined) descender = r.descender;
     }
 
-    const groups = new Map();
+    const groups = new Map<GroupName, number[]>();
     for (const cp of [...glyphs.keys()].sort((a, b) => a - b)) {
         const g = cjkGroup(cp);
-        if (g) (groups.get(g) || groups.set(g, []).get(g)).push(cp);
+        if (!g) continue;
+        let list = groups.get(g);
+        if (!list) groups.set(g, list = []);
+        list.push(cp);
     }
     const freq = readFrequency(frequency);
 
-    const packs = [];      // [name, bytes]
-    const groupMsgs = [];
+    const packs: Array<[string, Buffer]> = [];
+    const groupMsgs: Buffer[] = [];
     for (const script of [...groups.keys()].sort()) {
-        const keys = groups.get(script);
+        const keys = groups.get(script)!;
         const {ranked, order} = packOrder(keys, freq);
         const count = Math.ceil(order.length / PACK_SIZE);
         for (let n = 0; n < count; n++) {
             const name = `${script}-${n}`;
             packs.push([name, Buffer.concat([
                 fVarint(1, SPEC_VERSION), fString(2, FORMAT), fString(3, name),
-                ...order.slice(n * PACK_SIZE, (n + 1) * PACK_SIZE).map((cp) => fBytes(4, glyphs.get(cp)))
+                ...order.slice(n * PACK_SIZE, (n + 1) * PACK_SIZE).map((cp) => fBytes(4, glyphs.get(cp)!))
             ])]);
         }
         groupMsgs.push(Buffer.concat([
@@ -126,7 +150,7 @@ export function buildPacks({glyphsDir, fontstack, frequency, outDir}) {
 
     const index = Buffer.concat([
         fVarint(1, SPEC_VERSION), fString(2, fontstack), fString(3, build),
-        fString(4, process.versions.unicode || ''), fString(6, FORMAT),
+        fString(4, process.versions.unicode ?? ''), fString(6, FORMAT),
         fDouble(7, ascender), fDouble(8, descender),
         ...groupMsgs.map((m) => fBytes(9, m))
     ]);
@@ -134,7 +158,7 @@ export function buildPacks({glyphsDir, fontstack, frequency, outDir}) {
     const root = join(outDir, fontstack);
     mkdirSync(join(root, build), {recursive: true});
     for (const [name, bytes] of packs) writeFileSync(join(root, build, `${name}.${FORMAT}.pbf`), bytes);
-    // written last: clients that see the new index find every pack it names already in place
+    // written last: a client that sees the new index finds every pack it names already in place
     writeFileSync(join(root, 'index.pbf'), index);
 
     return {

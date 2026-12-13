@@ -6,15 +6,16 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {parseArgs} from 'node:util';
 
-import {buildPacks} from '../tools/build.js';
-import {countLabels, formatFrequency} from '../tools/count.js';
+import {buildPacks} from '../tools/build.ts';
+import {countLabels, formatFrequency} from '../tools/count.ts';
 
 const USAGE = `usage:
   cjk-glyph-packs count [--fields name,name:ko] --out frequency.tsv <labels...>
+      labels: GeoJSON, Overpass/OSM JSON, or text with one label per line
   cjk-glyph-packs build --glyphs <dir of {start}-{end}.pbf> --fontstack <name> --frequency <tsv> --out <dir>`;
 
-const [command, ...rest] = process.argv.slice(2);
-try {
+function main(argv: string[]): void {
+    const [command, ...rest] = argv;
     if (command === 'count') {
         const {values, positionals} = parseArgs({args: rest, allowPositionals: true,
             options: {fields: {type: 'string', default: 'name'}, out: {type: 'string'}}});
@@ -34,7 +35,11 @@ try {
     } else {
         throw new Error(USAGE);
     }
+}
+
+try {
+    main(process.argv.slice(2));
 } catch (e) {
-    console.error(e.message);
+    console.error((e as Error).message);
     process.exit(1);
 }

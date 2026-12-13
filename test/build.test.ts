@@ -4,11 +4,11 @@ import {mkdtempSync, readFileSync, readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-import {buildPacks, readRangePbf, encodeRanges, packOrder} from '../tools/build.js';
-import {cjkGroup} from '../tools/scripts.js';
-import {readIndex, packOf} from '../src/glyph_index.js';
-import {readPack} from '../src/glyph_pack.js';
-import {writeRanges, range, glyphMessage} from './fixtures.js';
+import {buildPacks, readRangePbf, encodeRanges, packOrder} from '../tools/build.ts';
+import {cjkGroup} from '../tools/scripts.ts';
+import {readIndex, packOf} from '../src/glyph_index.ts';
+import {readPack} from '../src/glyph_pack.ts';
+import {writeRanges, range, glyphMessage} from './fixtures.ts';
 
 const ab = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 
@@ -63,7 +63,7 @@ test('index and packs: every CJK glyph is in the pack the index names, Latin is 
 
 test('frequent characters come first, Latin frequency is ignored', () => {
     const {index, packs} = build();
-    const first = [...packs.get('Hang-0').glyphs.keys()].slice(0, 3);
+    const first = [...packs.get('Hang-0')!.glyphs.keys()].slice(0, 3);
     assert.deepEqual(first, [0xAE38, 0xAC01, 0xAC02]);
     assert.equal(packOf(index, 0xAE38), 'Hang-0');
     assert.equal(packOf(index, 0xAC00 + 699), 'Hang-2');

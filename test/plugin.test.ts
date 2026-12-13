@@ -4,37 +4,37 @@ import {mkdtempSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-import {buildPacks} from '../tools/build.js';
-import {installCjkGlyphPacks} from '../src/index.js';
-import {writeRanges, range} from './fixtures.js';
+import {buildPacks} from '../tools/build.ts';
+import {installCjkGlyphPacks} from '../src/index.ts';
+import {writeRanges, range} from './fixtures.ts';
 
 const STACK = 'Test Regular';
 const outDir = mkdtempSync(join(tmpdir(), 'cjk-packs-'));
 buildPacks({glyphsDir: writeRanges([...range(0x20, 0x7E), ...range(0xAC00, 0xAC00 + 600), 0xC11C, 0xC6B8]),
     fontstack: STACK, frequency: 'U+C11C\t5\nU+C6B8\t4\n', outDir});
 
-function fakeMap(metadata = {'glyph-packs': 'packs'}) {
-    const originalCalls = [];
-    const gm = {
+function fakeMap(metadata: Record<string, string> = {'glyph-packs': 'packs'}) {
+    const originalCalls: string[] = [];
+    const gm: any = {
         entries: {[STACK]: {glyphs: {default: {}}, requests: {}}},
-        _downloadAndCacheRangePromise: async function original(stack, id) {
+        _downloadAndCacheRangePromise: async function original(stack: string, id: string) {
             originalCalls.push(id);
             return {stack, id, glyph: null};
         }
     };
-    const handlers = {};
-    const map = {
+    const handlers: Record<string, () => void> = {};
+    const map: any = {
         version: '6.22.0', _localIdeographFontFamily: false, style: {glyphManager: gm},
-        getStyle: () => ({metadata}), on: (t, f) => { handlers[t] = f; }, off: (t) => { delete handlers[t]; }
+        getStyle: () => ({metadata}), on: (t: string, f: () => void) => { handlers[t] = f; }, off: (t: string) => { delete handlers[t]; }
     };
     return {map, gm, originalCalls, handlers};
 }
 
-const urls = [];
-const fetchArrayBuffer = async (url) => {
+const urls: string[] = [];
+const fetchArrayBuffer = async (url: string): Promise<ArrayBuffer> => {
     urls.push(url);
     const b = readFileSync(join(outDir, decodeURIComponent(url.replace(/^packs\//, ''))));
-    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 };
 
 test('CJK comes from packs, everything else from the original', async () => {
@@ -43,7 +43,7 @@ test('CJK comes from packs, everything else from the original', async () => {
     assert.equal(handle.active, true);
     assert.equal(handle.library, 'maplibre');
     for (const ch of '서울가각A1') {
-        const r = await gm._downloadAndCacheRangePromise(STACK, ch);
+        const r: any = await gm._downloadAndCacheRangePromise(STACK, ch);
         assert.equal(r.id, ch);
         if (/[A-Z0-9]/.test(ch)) continue;
         assert.equal(r.glyph.id, ch.codePointAt(0));
@@ -87,9 +87,9 @@ test('a failed index request falls back and is retried later', async () => {
 test('a new style gets patched too', () => {
     const {map, handlers} = fakeMap();
     installCjkGlyphPacks(map, {fetchArrayBuffer});
-    const gm2 = {entries: {}, _downloadAndCacheRangePromise: async function original() {}};
+    const gm2: any = {entries: {}, _downloadAndCacheRangePromise: async function original() {}};
     map.style = {glyphManager: gm2};
-    handlers.styledata();
+    handlers.styledata!();
     assert.notEqual(gm2._downloadAndCacheRangePromise.name, 'original');
 });
 
@@ -106,18 +106,18 @@ test('warns when the map draws CJK locally', () => {
 
 // --- Mapbox GL JS 3.x: getGlyphs() with a range loader (shape of src/render/glyph_manager.ts) ---
 
-function fakeMapbox({local = () => false} = {}) {
-    const rangeLoads = [];
-    const gm = {
+function fakeMapbox({local = (_id: number): boolean => false} = {}) {
+    const rangeLoads: number[] = [];
+    const gm: any = {
         entries: {},
         localGlyphs: {supports: local},
         glyphLoader: {},
-        getGlyphs: function original(glyphs, callback) {
-            const result = {};
+        getGlyphs: function original(this: any, glyphs: Record<string, number[]>, callback: (e: Error | null, r?: any) => void) {
+            const result: any = {};
             for (const stack in glyphs) {
                 result[stack] = {glyphs: {}};
                 const entry = this.entries[stack] || (this.entries[stack] = {glyphs: {}, requests: {}, ranges: {}});
-                for (const id of glyphs[stack]) {
+                for (const id of glyphs[stack]!) {
                     if (entry.glyphs[id] === undefined) {
                         rangeLoads.push(id >> 8);
                         entry.glyphs[id] = null;
@@ -129,18 +129,18 @@ function fakeMapbox({local = () => false} = {}) {
             callback(null, result);
         }
     };
-    const map = {version: '3.37.0', style: {glyphManager: gm}, getStyle: () => ({metadata: {'glyph-packs': 'packs'}}),
+    const map: any = {version: '3.37.0', style: {glyphManager: gm}, getStyle: () => ({metadata: {'glyph-packs': 'packs'}}),
         on() {}, off() {}};
     return {map, gm, rangeLoads};
 }
 
-const getGlyphs = (gm, glyphs) => new Promise((res, rej) => gm.getGlyphs(glyphs, (e, r) => e ? rej(e) : res(r)));
+const getGlyphs = (gm: any, glyphs: Record<string, number[]>) => new Promise<any>((res, rej) => gm.getGlyphs(glyphs, (e, r) => e ? rej(e) : res(r)));
 
 test('Mapbox: CJK from packs, the rest through range loads', async () => {
     const {map, gm, rangeLoads} = fakeMapbox();
     const handle = installCjkGlyphPacks(map, {fetchArrayBuffer});
     assert.equal(handle.library, 'mapbox');
-    const ids = [...'서울가A1'].map((c) => c.codePointAt(0));
+    const ids = [...'서울가A1'].map((c) => c.codePointAt(0)!);
     const r = await getGlyphs(gm, {[STACK]: ids});
     for (const id of ids.slice(0, 3)) {
         const g = r[STACK].glyphs[id];
@@ -156,7 +156,7 @@ test('Mapbox: CJK from packs, the rest through range loads', async () => {
 test('Mapbox: glyphs the map draws locally are not taken from packs', async () => {
     const {map, gm, rangeLoads} = fakeMapbox({local: (id) => id >= 0xAC00 && id <= 0xD7A3});
     const handle = installCjkGlyphPacks(map, {fetchArrayBuffer});
-    await getGlyphs(gm, {[STACK]: ['가'.codePointAt(0)]});
+    await getGlyphs(gm, {[STACK]: ['가'.codePointAt(0)!]});
     assert.equal(handle.stats.packRequests, 0);
     assert.deepEqual(rangeLoads, [0xAC]);
 });

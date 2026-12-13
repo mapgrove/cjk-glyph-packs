@@ -12,27 +12,66 @@
     : '<link rel="stylesheet" href="vendor/maplibre-gl.css">');
 </script>
 <style>
-  html, body, #map { margin: 0; height: 100%; }
-  #panel { position: absolute; top: 8px; left: 8px; background: #fff; padding: 8px 10px; font: 13px/1.5 system-ui, sans-serif;
-           border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  html, body { margin: 0; height: 100%; font: 13px/1.45 system-ui, -apple-system, sans-serif; }
+  body { display: flex; }
+  #map { flex: 1; }
+  #net { width: 380px; background: #111418; color: #d7dde4; display: flex; flex-direction: column; }
+  #net header { padding: 12px 14px 8px; border-bottom: 1px solid #2a3038; }
+  #mode { font-size: 16px; font-weight: 650; color: #fff; }
+  #mode.packs { color: #6ee7a8; } #mode.ranges { color: #fca5a5; }
+  #sub { color: #8a96a3; font-size: 12px; }
+  #toggle { color: #8a96a3; font-size: 12px; cursor: pointer; }
+  #totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 14px; border-bottom: 1px solid #2a3038; }
+  #totals div { background: #1a1f26; border-radius: 6px; padding: 6px 8px; }
+  #totals b { display: block; font-size: 19px; color: #fff; font-variant-numeric: tabular-nums; }
+  #totals span { color: #8a96a3; font-size: 11px; }
+  #ready { padding: 6px 14px; color: #8a96a3; font-size: 12px; border-bottom: 1px solid #2a3038; }
+  #ready.done { color: #fff; }
+  #rows { flex: 1; overflow: hidden; padding: 4px 0; font: 11px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .row { display: grid; grid-template-columns: 128px 52px 1fr; align-items: center; padding: 1px 14px; }
+  .row .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .row .kb { text-align: right; padding-right: 8px; color: #8a96a3; font-variant-numeric: tabular-nums; }
+  .bar { position: relative; height: 8px; }
+  .bar i { position: absolute; top: 0; height: 8px; border-radius: 2px; background: #fca5a5; }
+  .row.pack .bar i { background: #6ee7a8; } .row.index .bar i { background: #93c5fd; }
+  .row.pack .name { color: #6ee7a8; } .row.index .name { color: #93c5fd; }
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div id="panel">
-  <label><input type="checkbox" id="packs" checked> CJK glyph packs (off: 256-codepoint ranges)</label>
-  <div id="stats">loading…</div>
-</div>
+<aside id="net">
+  <header>
+    <div id="mode"></div>
+    <div id="sub"></div>
+    <label id="toggle"><input type="checkbox" id="packs"> use cjk-glyph-packs</label>
+  </header>
+  <section id="totals">
+    <div><b id="t-req">0</b><span>glyph requests</span></div>
+    <div><b id="t-kb">0</b><span>KB transferred</span></div>
+    <div><b id="t-raw">0</b><span>KB uncompressed</span></div>
+  </section>
+  <div id="ready">loading labels…</div>
+  <div id="rows"></div>
+</aside>
 <script type="module">
-// Data comes from demo/prepare.sh; MapLibre from demo/vendor (see README).
+// Data comes from demo/prepare.sh; the map library from demo/vendor (see README). Run `npm run build` first.
+import {installCjkGlyphPacks} from '../dist/src/index.js';
 const gl = window.LIB === 'mapbox' ? window.mapboxgl : await import('./vendor/maplibre-gl.mjs');
-// Mapbox GL JS draws nothing without a valid access token: ?lib=mapbox&token=pk...
-if (window.LIB === 'mapbox') gl.accessToken = new URLSearchParams(location.search).get('token') || '';
-import {installCjkGlyphPacks} from '../src/index.js';
-
 const params = new URLSearchParams(location.search);
+// Mapbox GL JS draws nothing without a valid access token: ?lib=mapbox&token=pk...
+if (window.LIB === 'mapbox') gl.accessToken = params.get('token') || '';
+
 const usePacks = params.get('packs') !== '0';
 const FONT = params.get('font') || 'AppleGothic Regular';
+const $ = (id) => document.getElementById(id);
+$('mode').textContent = usePacks ? 'cjk-glyph-packs' : '256-codepoint ranges (default)';
+$('mode').className = usePacks ? 'packs' : 'ranges';
+$('packs').checked = usePacks;
+$('packs').onchange = () => {
+    $('packs').checked ? params.delete('packs') : params.set('packs', '0');
+    location.search = params.toString();
+};
+
 // ?bbox=w,s,e,n keeps only the labels inside it (one z15 tile ~ one screen)
 let labels = 'data/labels.geojson', center = [126.978, 37.5665], zoom = 14;
 if (params.get('bbox')) {
@@ -43,17 +82,11 @@ if (params.get('bbox')) {
     center = [(w + e) / 2, (s + n) / 2];
     zoom = 15;
 }
-const box = document.getElementById('packs');
-box.checked = usePacks;
-box.onchange = () => {
-    box.checked ? params.delete('packs') : params.set('packs', '0');
-    location.search = params.toString();
-};
 
 const here = new URL('.', location.href).href;
 const map = new gl.Map({
-    container: 'map', center, zoom,
-    localIdeographFontFamily: false,   // let MapLibre fetch CJK glyphs instead of drawing them locally
+    container: 'map', center, zoom, attributionControl: false,
+    localIdeographFontFamily: false,   // let the map fetch CJK glyphs instead of drawing them locally
     style: {
         version: 8,
         glyphs: `${here}data/glyphs/{fontstack}/{range}.pbf`,
@@ -68,13 +101,45 @@ const map = new gl.Map({
     }
 });
 const handle = usePacks ? installCjkGlyphPacks(map) : null;
+$('sub').textContent = `${window.LIB === 'mapbox' ? 'Mapbox GL JS' : 'MapLibre GL JS'} ${map.version} · ${FONT}`;
+
+// --- network panel: every glyph request, as the browser saw it ---
+const t0 = 0;   // performance.now() counts from the start of navigation
+const entries = [];
+let readyAt = null;
+const kindOf = (url) => /\/index\.pbf$/.test(url) ? 'index' : /\/data\/packs\//.test(url) ? 'pack' : 'range';
+new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) if (/\/data\/(glyphs|packs)\//.test(e.name)) entries.push(e);
+}).observe({type: 'resource', buffered: true});
+
+function draw() {
+    const now = readyAt ?? performance.now() - t0;
+    const kb = entries.reduce((s, e) => s + e.encodedBodySize, 0) / 1024;
+    const raw = entries.reduce((s, e) => s + e.decodedBodySize, 0) / 1024;
+    $('t-req').textContent = entries.length;
+    $('t-kb').textContent = kb.toFixed(0);
+    $('t-raw').textContent = raw.toFixed(0);
+    $('ready').textContent = readyAt === null ? `loading labels… ${(now / 1000).toFixed(1)} s` : `all labels drawn in ${(readyAt / 1000).toFixed(1)} s`;
+    $('ready').className = readyAt === null ? '' : 'done';
+    const span = Math.max(1000, now, ...entries.map((e) => e.responseEnd - t0));
+    $('rows').innerHTML = entries.slice().sort((a, b) => a.startTime - b.startTime).map((e) => {
+        const name = decodeURIComponent(e.name.split('/').pop()).replace('.r8-24.pbf', '').replace('.pbf', '');
+        const left = Math.max(0, e.startTime - t0) / span * 100, width = Math.max(0.6, e.duration / span * 100);
+        return `<div class="row ${kindOf(e.name)}"><span class="name">${name}</span>` +
+            `<span class="kb">${(e.encodedBodySize / 1024).toFixed(0)} KB</span>` +
+            `<span class="bar"><i style="left:${left}%;width:${width}%"></i></span></div>`;
+    }).join('');
+    if (readyAt === null) requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
 
 map.on('idle', () => {
-    const files = performance.getEntriesByType('resource').filter((r) => /\/data\/(glyphs|packs)\//.test(r.name));
-    const kb = files.reduce((s, r) => s + (r.encodedBodySize || r.transferSize || 0), 0) / 1024;
-    document.getElementById('stats').textContent = `${window.LIB} ${map.version} · ${files.length} glyph requests · ${kb.toFixed(0)} KB` +
-        (handle ? ` (packs ${handle.stats.packRequests}, other ranges ${new Set(files.filter((r) => /\/glyphs\//.test(r.name)).map((r) => r.name)).size})` : '');
-    window.__result = {requests: files.length, kb, stats: handle?.stats};
+    if (readyAt !== null || !map.loaded()) return;
+    readyAt = performance.now() - t0;
+    window.__result = {library: window.LIB, packs: usePacks, readyMs: Math.round(readyAt), requests: entries.length,
+        transferredKB: Math.round(entries.reduce((s, e) => s + e.encodedBodySize, 0) / 1024),
+        uncompressedKB: Math.round(entries.reduce((s, e) => s + e.decodedBodySize, 0) / 1024),
+        stats: handle?.stats ?? null};
 });
 window.__map = map;
 </script>
