@@ -1,0 +1,17 @@
+{
+  "name": "cjk-glyph-packs",
+  "version": "0.1.0",
+  "description": "Load CJK map-label glyphs in a few frequency-ordered packs instead of dozens of 256-codepoint ranges. Drop-in for MapLibre GL JS; builds from your existing glyph PBFs.",
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "exports": {".": "./src/index.js"},
+  "types": "./src/index.d.ts",
+  "bin": {"cjk-glyph-packs": "./bin/cli.js"},
+  "files": ["src", "tools", "bin", "docs"],
+  "engines": {"node": ">=20"},
+  "peerDependencies": {"maplibre-gl": ">=5"},
+  "peerDependenciesMeta": {"maplibre-gl": {"optional": true}},
+  "keywords": ["maplibre", "glyphs", "sdf", "cjk", "korean", "chinese", "japanese", "fonts"],
+  "repository": {"type": "git", "url": "git+https://github.com/mapgrove/cjk-glyph-packs.git"},
+  "scripts": {"test": "node --test test/"}
+}

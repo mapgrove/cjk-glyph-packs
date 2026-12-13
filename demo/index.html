@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cjk-glyph-packs demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<style>
+  html, body, #map { margin: 0; height: 100%; }
+  #panel { position: absolute; top: 8px; left: 8px; background: #fff; padding: 8px 10px; font: 13px/1.5 system-ui, sans-serif;
+           border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <label><input type="checkbox" id="packs" checked> CJK glyph packs (off: 256-codepoint ranges)</label>
+  <div id="stats">loading…</div>
+</div>
+<script type="module">
+// Data comes from demo/prepare.sh; MapLibre from demo/vendor (see README).
+import * as maplibregl from './vendor/maplibre-gl.mjs';
+import {installCjkGlyphPacks} from '../src/index.js';
+
+const params = new URLSearchParams(location.search);
+const usePacks = params.get('packs') !== '0';
+const FONT = params.get('font') || 'AppleGothic Regular';
+// ?bbox=w,s,e,n keeps only the labels inside it (one z15 tile ~ one screen)
+let labels = 'data/labels.geojson', center = [126.978, 37.5665], zoom = 14;
+if (params.get('bbox')) {
+    const [w, s, e, n] = params.get('bbox').split(',').map(Number);
+    const all = await (await fetch(labels)).json();
+    all.features = all.features.filter(({geometry: {coordinates: [x, y]}}) => x >= w && x <= e && y >= s && y <= n);
+    labels = all;
+    center = [(w + e) / 2, (s + n) / 2];
+    zoom = 15;
+}
+const box = document.getElementById('packs');
+box.checked = usePacks;
+box.onchange = () => {
+    box.checked ? params.delete('packs') : params.set('packs', '0');
+    location.search = params.toString();
+};
+
+const here = new URL('.', location.href).href;
+const map = new maplibregl.Map({
+    container: 'map', center, zoom,
+    localIdeographFontFamily: false,   // let MapLibre fetch CJK glyphs instead of drawing them locally
+    style: {
+        version: 8,
+        glyphs: `${here}data/glyphs/{fontstack}/{range}.pbf`,
+        metadata: {'glyph-packs': `${here}data/packs`},
+        sources: {labels: {type: 'geojson', data: labels}},
+        layers: [
+            {id: 'bg', type: 'background', paint: {'background-color': '#f4f1ea'}},
+            {id: 'labels', type: 'symbol', source: 'labels',
+             layout: {'text-field': ['get', 'name'], 'text-font': [FONT], 'text-size': 14},
+             paint: {'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.5}}
+        ]
+    }
+});
+const handle = usePacks ? installCjkGlyphPacks(map) : null;
+
+map.on('idle', () => {
+    const files = performance.getEntriesByType('resource').filter((r) => /\/data\/(glyphs|packs)\//.test(r.name));
+    const kb = files.reduce((s, r) => s + (r.encodedBodySize || r.transferSize || 0), 0) / 1024;
+    document.getElementById('stats').textContent = `MapLibre ${map.version} · ${files.length} glyph requests · ${kb.toFixed(0)} KB` +
+        (handle ? ` (packs ${handle.stats.packRequests}, other ranges ${new Set(files.filter((r) => /\/glyphs\//.test(r.name)).map((r) => r.name)).size})` : '');
+    window.__result = {requests: files.length, kb, stats: handle?.stats};
+});
+window.__map = map;
+</script>
+</body>
+</html>
