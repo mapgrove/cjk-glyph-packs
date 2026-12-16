@@ -5,6 +5,12 @@ import {readPack, FORMAT, type PackGlyph} from './glyph_pack.ts';
 
 export type FetchArrayBuffer = (url: string) => Promise<ArrayBuffer>;
 
+/**
+ * An index.pbf bundled with the client, so the first glyph does not wait for an index request
+ * before its pack can start downloading. Pass one index, or one per font stack.
+ */
+export type EmbeddedIndex = ArrayBuffer | Uint8Array | Record<string, ArrayBuffer | Uint8Array>;
+
 export interface PackStats {
     indexRequests: number;
     packRequests: number;
@@ -25,11 +31,17 @@ export interface PackSource {
     stats: PackStats;
 }
 
-export function createPackSource(options: {baseUrl: () => string | undefined; fetchArrayBuffer?: FetchArrayBuffer}): PackSource {
+export function createPackSource(options: {
+    baseUrl: () => string | undefined;
+    fetchArrayBuffer?: FetchArrayBuffer;
+    index?: EmbeddedIndex;
+}): PackSource {
     const fetchArrayBuffer = options.fetchArrayBuffer ?? defaultFetch;
     const stats: PackStats = {indexRequests: 0, packRequests: 0, packBytes: 0, fromPacks: 0, fallbacks: 0};
     const indexes = new Map<string, Promise<GlyphIndex>>();
     const packs = new Map<string, Promise<Map<number, PackGlyph>>>();
+    const embedded = new Map<string, GlyphIndex | null>();
+    let warnedEmbedded = false;
 
     function once<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> {
         let p = cache.get(key);
@@ -41,10 +53,40 @@ export function createPackSource(options: {baseUrl: () => string | undefined; fe
         return p;
     }
 
-    const getIndex = (base: string, stack: string) => once(indexes, `${base}|${stack}`, () => {
-        stats.indexRequests++;
-        return fetchArrayBuffer(`${base}/${encodeURIComponent(stack)}/index.pbf`).then(readIndex);
-    });
+    function embeddedIndex(stack: string): GlyphIndex | null {
+        if (!options.index) return null;
+        let index = embedded.get(stack);
+        if (index !== undefined) return index;
+        index = null;
+        const data = options.index instanceof ArrayBuffer || options.index instanceof Uint8Array
+            ? options.index : options.index[stack];
+        if (data) {
+            try {
+                const parsed = readIndex(data);
+                if (parsed.fontstack === stack) index = parsed;
+                else if (!warnedEmbedded) {
+                    console.warn(`cjk-glyph-packs: embedded index is for "${parsed.fontstack}", not "${stack}"; fetching index.pbf`);
+                    warnedEmbedded = true;
+                }
+            } catch (e) {
+                if (!warnedEmbedded) {
+                    console.warn(`cjk-glyph-packs: embedded index could not be read (${(e as Error).message}); fetching index.pbf`);
+                    warnedEmbedded = true;
+                }
+            }
+        }
+        embedded.set(stack, index);
+        return index;
+    }
+
+    const getIndex = (base: string, stack: string) => {
+        const index = embeddedIndex(stack);
+        if (index) return Promise.resolve(index);
+        return once(indexes, `${base}|${stack}`, () => {
+            stats.indexRequests++;
+            return fetchArrayBuffer(`${base}/${encodeURIComponent(stack)}/index.pbf`).then(readIndex);
+        });
+    };
 
     const getPack = (base: string, stack: string, build: string, name: string) =>
         once(packs, `${base}|${stack}|${build}|${name}`, () => {

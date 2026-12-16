@@ -257,6 +257,24 @@ const packs = installCjkGlyphPacks(map);
 
 Call it right after creating the map, before the first labels load. It stays on after `setStyle()`.
 
+**Embed the index (optional).** By default the first CJK glyph waits for `index.pbf` before its pack can
+start downloading. To remove that request from the critical path, bundle the index with the client:
+
+```sh
+npx cjk-glyph-packs build --glyphs fonts/"Noto Sans Regular" --fontstack "Noto Sans Regular" \
+    --frequency frequency.tsv --out packs --embed-index src/cjk-glyph-index.ts
+```
+
+```js
+import {cjkGlyphIndex} from './cjk-glyph-index.ts';
+
+installCjkGlyphPacks(map, {index: cjkGlyphIndex});
+```
+
+With several font stacks, pass one index per stack: `{index: {'Noto Sans Regular': regularIndex, ...}}`.
+The index names its build, so rebuild and redeploy the client when the packs change. A missing,
+mismatched or unreadable embedded index falls back to fetching `index.pbf` as before.
+
 **`localIdeographFontFamily: false` is required.** With the default (`'sans-serif'`), both libraries draw Hangul,
 Han and kana with device fonts and never request them. The plugin then has nothing to do and warns in the
 console.
@@ -287,6 +305,7 @@ The demo page (below) shows the same information in a live panel next to the map
 |---|---|---|---|
 | `url` | `string` | `style.metadata["glyph-packs"]` | Base URL of the packs: the folder that holds `{fontstack}/index.pbf` |
 | `fetchArrayBuffer` | `(url) => Promise<ArrayBuffer>` | `fetch` | Replace it to add headers, auth or your own caching |
+| `index` | `ArrayBuffer \| Uint8Array \| Record<fontstack, ArrayBuffer \| Uint8Array>` | — | Bundled `index.pbf`; skips the index request before the first pack download |
 
 | Handle field | |
 |---|---|
@@ -304,6 +323,7 @@ Lower-level pieces are exported too: `createPackSource`, `readIndex`, `packOf` a
 | No `metadata["glyph-packs"]` and no `url` | Nothing changes |
 | Codepoint not in the index (Latin, digits, other scripts) | It uses the library's `glyphs` URL, as before |
 | Codepoint in a group but missing from the font | No glyph, as with range files |
+| Embedded index missing, mismatched or unreadable | It fetches `index.pbf` as before |
 | Index or pack request fails | That glyph falls back to the `glyphs` URL; the request is retried next time |
 | Unknown library version (hook missing) | `active: false`, a console warning, map unchanged |
 
@@ -315,6 +335,8 @@ cjk-glyph-packs count [--fields name,name:ko] --out frequency.tsv <labels...>
     one name field of one feature = one label; each character in it adds one
 
 cjk-glyph-packs build --glyphs <dir of {start}-{end}.pbf> --fontstack <name> --frequency <tsv> --out <dir>
+                      [--embed-index <file.ts>]
+    --embed-index also writes the index as a TypeScript module to bundle with the client
 ```
 
 Build scripts can import the same functions:
