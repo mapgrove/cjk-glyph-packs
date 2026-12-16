@@ -1,10 +1,10 @@
 // cjk-glyph-packs: fetch CJK map-label glyphs in frequency-ordered packs instead of 256-codepoint ranges.
 
-import {createPackSource, type FetchArrayBuffer, type PackStats} from './source.ts';
+import {createPackSource, type EmbeddedIndex, type FetchArrayBuffer, type PackStats} from './source.ts';
 import {canPatchMapLibre, patchMapLibre} from './maplibre.ts';
 import {canPatchMapbox, patchMapbox} from './mapbox.ts';
 
-export {createPackSource, type FetchArrayBuffer, type PackStats, type PackSource} from './source.ts';
+export {createPackSource, type EmbeddedIndex, type FetchArrayBuffer, type PackStats, type PackSource} from './source.ts';
 export {readIndex, packOf, type GlyphIndex} from './glyph_index.ts';
 export {readPack, type PackGlyph} from './glyph_pack.ts';
 
@@ -13,6 +13,11 @@ export interface InstallOptions {
     url?: string;
     /** Replaces fetch(), e.g. to add headers or use a cache. */
     fetchArrayBuffer?: FetchArrayBuffer;
+    /**
+     * index.pbf bundled with the client, as bytes or one per font stack. Saves the index request
+     * before the first pack download. A missing or mismatched index falls back to fetching it.
+     */
+    index?: EmbeddedIndex;
 }
 
 export interface Handle {
@@ -47,7 +52,8 @@ const ADAPTERS = [
 export function installCjkGlyphPacks(map: MapLike, options: InstallOptions = {}): Handle {
     const source = createPackSource({
         baseUrl: () => options.url ?? (map.getStyle?.()?.metadata?.['glyph-packs'] as string | undefined),
-        fetchArrayBuffer: options.fetchArrayBuffer
+        fetchArrayBuffer: options.fetchArrayBuffer,
+        index: options.index
     });
     const handle: Handle = {stats: source.stats, active: false, library: null, uninstall() {}};
 

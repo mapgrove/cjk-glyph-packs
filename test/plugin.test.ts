@@ -59,6 +59,41 @@ test('CJK comes from packs, everything else from the original', async () => {
     assert.equal(handle.active, false);
 });
 
+test('an embedded index skips the index request', async () => {
+    const {map, gm} = fakeMap();
+    const index = readFileSync(join(outDir, STACK, 'index.pbf'));
+    const requested: string[] = [];
+    const handle = installCjkGlyphPacks(map, {index, fetchArrayBuffer: async (url) => {
+        requested.push(url);
+        return fetchArrayBuffer(url);
+    }});
+    const r: any = await gm._downloadAndCacheRangePromise(STACK, '가');
+    assert.equal(r.glyph.id, '가'.codePointAt(0));
+    assert.equal(handle.stats.indexRequests, 0);
+    assert.equal(handle.stats.packRequests, 1);
+    assert.ok(requested.every((url) => !url.endsWith('/index.pbf')));
+});
+
+test('embedded indexes can be keyed by font stack', async () => {
+    const {map, gm} = fakeMap();
+    const index = readFileSync(join(outDir, STACK, 'index.pbf'));
+    const handle = installCjkGlyphPacks(map, {index: {[STACK]: index}, fetchArrayBuffer});
+    const r: any = await gm._downloadAndCacheRangePromise(STACK, '가');
+    assert.ok(r.glyph);
+    assert.equal(handle.stats.indexRequests, 0);
+});
+
+test('an unreadable embedded index falls back to fetching index.pbf', async () => {
+    const {map, gm} = fakeMap();
+    const warn = console.warn;
+    console.warn = () => {};
+    const handle = installCjkGlyphPacks(map, {index: new Uint8Array([0]), fetchArrayBuffer});
+    const r: any = await gm._downloadAndCacheRangePromise(STACK, '가');
+    console.warn = warn;
+    assert.ok(r.glyph);
+    assert.equal(handle.stats.indexRequests, 1);
+});
+
 test('without metadata["glyph-packs"] or url, nothing changes', async () => {
     const {map, gm, originalCalls} = fakeMap({});
     installCjkGlyphPacks(map, {fetchArrayBuffer});
