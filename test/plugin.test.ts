@@ -94,6 +94,27 @@ test('an unreadable embedded index falls back to fetching index.pbf', async () =
     assert.equal(handle.stats.indexRequests, 1);
 });
 
+test('an embedded index whose packs are gone is dropped for index.pbf', async () => {
+    const staleDir = mkdtempSync(join(tmpdir(), 'cjk-packs-stale-'));
+    buildPacks({glyphsDir: writeRanges([...range(0xAC00, 0xAC00 + 600), 0xC11C, 0xC6B8]),
+        fontstack: STACK, frequency: 'U+AC00\t9\n', outDir: staleDir});
+    const stale = readFileSync(join(staleDir, STACK, 'index.pbf'));
+    const {map, gm} = fakeMap();
+    const warn = console.warn;
+    const warnings: string[] = [];
+    console.warn = (m: string) => { warnings.push(m); };
+    const handle = installCjkGlyphPacks(map, {index: stale, fetchArrayBuffer});
+    const r: any = await gm._downloadAndCacheRangePromise(STACK, '서');
+    const r2: any = await gm._downloadAndCacheRangePromise(STACK, '울');
+    console.warn = warn;
+    assert.equal(r.glyph.id, '서'.codePointAt(0));
+    assert.equal(r2.glyph.id, '울'.codePointAt(0));
+    assert.equal(handle.stats.indexRequests, 1);
+    assert.equal(handle.stats.packRequests, 2);   // the stale pack, then the current one
+    assert.equal(handle.stats.fallbacks, 0);
+    assert.equal(warnings.length, 1);
+});
+
 test('without metadata["glyph-packs"] or url, nothing changes', async () => {
     const {map, gm, originalCalls} = fakeMap({});
     installCjkGlyphPacks(map, {fetchArrayBuffer});
