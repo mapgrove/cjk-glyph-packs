@@ -16,7 +16,7 @@ const USAGE = `usage:
       labels: GeoJSON, Overpass/OSM JSON, or text with one label per line
   cjk-glyph-packs build --glyphs <dir of {start}-{end}.pbf> --fontstack <name> --frequency <tsv> --out <dir>
                         [--embed-index <file.ts>]
-      --embed-index also writes the index as a TypeScript module to bundle with the client`;
+      --embed-index also writes the index as a module (plain JS, .ts or .js) to bundle with the client`;
 
 function main(argv: string[]): void {
     const [command, ...rest] = argv;

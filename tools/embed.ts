@@ -1,4 +1,4 @@
-// Writes an index.pbf as a TypeScript module the client can bundle.
+// Writes an index.pbf as a module the client can bundle. Plain JavaScript, so it can be saved as .ts or .js.
 
 export function formatEmbeddedIndex(data: Uint8Array, fontstack: string, build: string): string {
     const base64 = Buffer.from(data).toString('base64');
@@ -10,6 +10,6 @@ const base64 = [
 ${lines.map((line) => `    '${line}'`).join(',\n')}
 ].join('');
 
-export const cjkGlyphIndex: Uint8Array = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+export const cjkGlyphIndex = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 `;
 }

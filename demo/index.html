@@ -56,6 +56,7 @@
 <script type="module">
 // Data comes from demo/prepare.sh; the map library from demo/vendor (see README). Run `npm run build` first.
 import {installCjkGlyphPacks} from '../dist/src/index.js';
+import {cjkGlyphIndex} from './data/cjk-glyph-index.js';
 const gl = window.LIB === 'mapbox' ? window.mapboxgl : await import('./vendor/maplibre-gl.mjs');
 const params = new URLSearchParams(location.search);
 // Mapbox GL JS draws nothing without a valid access token: ?lib=mapbox&token=pk...
@@ -151,7 +152,8 @@ map.on('style.load', () => {
     }
 });
 
-const handle = usePacks ? installCjkGlyphPacks(map) : null;
+// ?index=0 fetches index.pbf instead of using the index bundled with the page
+const handle = usePacks ? installCjkGlyphPacks(map, params.get('index') === '0' ? {} : {index: cjkGlyphIndex}) : null;
 $('sub').textContent = `${window.LIB === 'mapbox' ? 'Mapbox GL JS' : 'MapLibre GL JS'} ${map.version} · ${FONT}`;
 
 // --- network panel: every glyph request, as the browser saw it ---

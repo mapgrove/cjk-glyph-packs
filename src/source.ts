@@ -98,14 +98,29 @@ export function createPackSource(options: {
             });
         });
 
+    /** The pack holding cp, or undefined when the index does not cover cp. */
+    async function packFor(base: string, stack: string, cp: number): Promise<Map<number, PackGlyph> | undefined> {
+        const index = await getIndex(base, stack);
+        const name = packOf(index, cp);
+        if (!name) return undefined;
+        try {
+            return await getPack(base, stack, index.build, name);
+        } catch (e) {
+            // An embedded index from an older build can name packs the server no longer has:
+            // drop it and continue with the server's index.pbf.
+            if (embedded.get(stack) !== index) throw e;
+            embedded.set(stack, null);
+            console.warn(`cjk-glyph-packs: a pack of the embedded index (build ${index.build}) failed (${(e as Error).message}); fetching index.pbf`);
+            return packFor(base, stack, cp);
+        }
+    }
+
     async function glyph(stack: string, cp: number): Promise<PackGlyph | null | undefined> {
         const base = options.baseUrl()?.replace(/\/+$/, '');
         if (base) {
             try {
-                const index = await getIndex(base, stack);
-                const name = packOf(index, cp);
-                if (name) {
-                    const glyphs = await getPack(base, stack, index.build, name);
+                const glyphs = await packFor(base, stack, cp);
+                if (glyphs) {
                     stats.fromPacks++;
                     return glyphs.get(cp) ?? null;
                 }
