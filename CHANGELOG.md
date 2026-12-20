@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-20)
 
 - First release: `installCjkGlyphPacks(map)` for MapLibre GL JS 6.x and Mapbox GL JS 3.x.
 - CLI `cjk-glyph-packs count` and `cjk-glyph-packs build`: frequency table and packs from existing glyph PBFs.
