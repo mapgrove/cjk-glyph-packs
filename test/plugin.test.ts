@@ -115,6 +115,55 @@ test('an embedded index whose packs are gone is dropped for index.pbf', async ()
     assert.equal(warnings.length, 1);
 });
 
+test('an embedded index for another font stack is not used', async (t) => {
+    const {map, gm} = fakeMap();
+    const warn = t.mock.method(console, 'warn', () => {});
+    const otherDir = mkdtempSync(join(tmpdir(), 'cjk-packs-other-'));
+    buildPacks({glyphsDir: writeRanges(range(0xAC00, 0xAC00 + 600)), fontstack: 'Other Bold', frequency: '', outDir: otherDir});
+    const index = readFileSync(join(otherDir, 'Other Bold', 'index.pbf'));
+    const handle = installCjkGlyphPacks(map, {index, fetchArrayBuffer});
+    for (const ch of '서울') {
+        const r: any = await gm._downloadAndCacheRangePromise(STACK, ch);
+        assert.equal(r.glyph.id, ch.codePointAt(0));
+    }
+    assert.equal(handle.stats.indexRequests, 1);
+    assert.equal(warn.mock.callCount(), 1);
+    assert.match(String(warn.mock.calls[0]!.arguments[0]), /"Other Bold", not "Test Regular"/);
+});
+
+test('without fetchArrayBuffer it uses fetch, and an HTTP error falls back', async (t) => {
+    const {map, gm, originalCalls} = fakeMap();
+    const warn = t.mock.method(console, 'warn', () => {});
+    let status = 503;
+    t.mock.method(globalThis, 'fetch', async (url: string) =>
+        status === 200 ? new Response(await fetchArrayBuffer(url)) : new Response('<html>', {status}));
+    const handle = installCjkGlyphPacks(map);
+    await gm._downloadAndCacheRangePromise(STACK, '서');
+    assert.deepEqual(originalCalls, ['서']);
+    assert.match(String(warn.mock.calls[0]!.arguments[0]), /HTTP 503 for packs\/Test%20Regular\/index\.pbf/);
+    status = 200;
+    const r: any = await gm._downloadAndCacheRangePromise(STACK, '서');
+    assert.equal(r.glyph.id, '서'.codePointAt(0));
+    assert.equal(handle.stats.fallbacks, 1);
+});
+
+test('an unknown map library is left alone, with one warning', (t) => {
+    const {map, handlers} = fakeMap();
+    const warn = t.mock.method(console, 'warn', () => {});
+    const gm = {entries: {}, renamedMethod() {}};
+    const before = {...gm};
+    map.version = '99.0.0';
+    map.style = {glyphManager: gm};
+    const handle = installCjkGlyphPacks(map, {fetchArrayBuffer});
+    handlers.styledata!();
+    assert.equal(handle.active, false);
+    assert.equal(handle.library, null);
+    assert.deepEqual(gm, before);
+    assert.equal(warn.mock.callCount(), 1);
+    assert.match(String(warn.mock.calls[0]!.arguments[0]), /99\.0\.0/);
+    handle.uninstall();
+});
+
 test('without metadata["glyph-packs"] or url, nothing changes', async () => {
     const {map, gm, originalCalls} = fakeMap({});
     installCjkGlyphPacks(map, {fetchArrayBuffer});

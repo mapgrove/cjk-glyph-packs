@@ -71,6 +71,8 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "mapbox-gl": "^3.37.1",
+    "maplibre-gl": "^6.23.1",
     "typescript": "^7.0.2"
   },
   "publishConfig": {
