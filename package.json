@@ -1,6 +1,6 @@
 {
   "name": "cjk-glyph-packs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Load CJK map-label glyphs in a few frequency-ordered packs instead of dozens of 256-codepoint ranges. Drop-in for MapLibre GL JS and Mapbox GL JS; builds from your existing glyph PBFs.",
   "license": "BSD-3-Clause",
   "author": "mapgrove",
