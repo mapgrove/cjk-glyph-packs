@@ -71,8 +71,8 @@ test('CLI: count, then build with an embedded index that works as .js and .ts', 
         assert.deepEqual(Buffer.from(cjkGlyphIndex), readFileSync(join(out, STACK, 'index.pbf')));
         const index = readIndex(cjkGlyphIndex);
         assert.equal(index.fontstack, STACK);
-        assert.equal(packOf(index, 0xC11C), 'Hang-0');       // 서 is ranked by the counted labels
-        assert.ok(existsSync(join(out, STACK, index.build, 'Hang-0.r8-24.pbf')));
+        assert.equal(packOf(index, 0xC11C), `${STACK}-0`);       // 서 is ranked by the counted labels
+        assert.ok(existsSync(join(out, STACK, index.build, `${STACK}-0.r8-24.pbf`)));
     }
 });
 

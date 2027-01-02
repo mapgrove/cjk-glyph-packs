@@ -123,14 +123,17 @@ export function buildPacks({glyphsDir, fontstack, frequency, outDir}: BuildOptio
     }
     const freq = readFrequency(frequency);
 
+    // packs are numbered through all groups; a font stack is a folder name too, but a pack is one file
+    const packName = fontstack.replace(/[/\\]/g, '_');
     const packs: Array<[string, Buffer]> = [];
     const groupMsgs: Buffer[] = [];
     for (const script of [...groups.keys()].sort()) {
         const keys = groups.get(script)!;
         const {ranked, order} = packOrder(keys, freq);
         const count = Math.ceil(order.length / PACK_SIZE);
+        const firstPack = packs.length;
         for (let n = 0; n < count; n++) {
-            const name = `${script}-${n}`;
+            const name = `${packName}-${firstPack + n}`;
             packs.push([name, Buffer.concat([
                 fVarint(1, SPEC_VERSION), fString(2, FORMAT), fString(3, name),
                 ...order.slice(n * PACK_SIZE, (n + 1) * PACK_SIZE).map((cp) => fBytes(4, glyphs.get(cp)!))
@@ -138,7 +141,7 @@ export function buildPacks({glyphsDir, fontstack, frequency, outDir}: BuildOptio
         }
         groupMsgs.push(Buffer.concat([
             fString(1, script), fVarint(2, 0), fPacked(3, encodeRanges(keys)),
-            fPacked(5, encodeRanked(ranked)), fVarint(6, count)
+            fPacked(5, encodeRanked(ranked)), fVarint(6, count), fVarint(7, firstPack)
         ]));
     }
 
@@ -152,7 +155,8 @@ export function buildPacks({glyphsDir, fontstack, frequency, outDir}: BuildOptio
         fVarint(1, SPEC_VERSION), fString(2, fontstack), fString(3, build),
         fString(4, process.versions.unicode ?? ''), fString(6, FORMAT),
         fDouble(7, ascender), fDouble(8, descender),
-        ...groupMsgs.map((m) => fBytes(9, m))
+        ...groupMsgs.map((m) => fBytes(9, m)),
+        fString(10, packName)
     ]);
 
     const root = join(outDir, fontstack);

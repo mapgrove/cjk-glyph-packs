@@ -177,8 +177,9 @@ function draw() {
     const span = Math.max(1000, now, ...entries.map((e) => e.responseEnd - t0));
     $('rows').innerHTML = entries.slice().sort((a, b) => a.startTime - b.startTime).map((e) => {
         const name = decodeURIComponent(e.name.split('/').pop()).replace('.r8-24.pbf', '').replace('.pbf', '');
+        const label = name.length > 18 ? `…${name.slice(-17)}` : name;  // keep the pack number visible
         const left = Math.max(0, e.startTime - t0) / span * 100, width = Math.max(0.6, e.duration / span * 100);
-        return `<div class="row ${kindOf(e.name)}"><span class="name">${name}</span>` +
+        return `<div class="row ${kindOf(e.name)}"><span class="name">${label}</span>` +
             `<span class="kb">${(e.encodedBodySize / 1024).toFixed(0)} KB</span>` +
             `<span class="bar"><i style="left:${left}%;width:${width}%"></i></span></div>`;
     }).join('');

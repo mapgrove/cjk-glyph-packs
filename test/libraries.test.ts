@@ -66,7 +66,7 @@ const mapOf = (version: string, gm: unknown): any =>
     ({version, style: {glyphManager: gm}, getStyle: () => ({metadata: {'glyph-packs': PACKS}}), on() {}, off() {}});
 
 function checkRequests() {
-    assert.ok(requested.some((p) => /\/Hang-0\./.test(p)), 'Hangul comes from a pack');
+    assert.ok(requested.some((p) => p.endsWith(`/${STACK}-0.r8-24.pbf`)), 'Hangul comes from a pack');
     assert.deepEqual(requested.filter((p) => p.startsWith('/glyphs/')), [`/glyphs/${STACK}/0-255.pbf`]);
 }
 
