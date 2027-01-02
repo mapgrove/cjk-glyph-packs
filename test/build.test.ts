@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 import {buildPacks, readRangePbf, encodeRanges, packOrder} from '../tools/build.ts';
+import {fBytes, fPacked, fString, fVarint} from '../tools/pbf_write.ts';
 import {cjkGroup} from '../tools/scripts.ts';
 import {readIndex, packOf} from '../src/glyph_index.ts';
 import {readPack} from '../src/glyph_pack.ts';
@@ -58,16 +59,37 @@ test('index and packs: every CJK glyph is in the pack the index names, Latin is 
     assert.equal(n, SHARED.length + KANA.length + HAN.length + HANGUL.length);  // 길 (U+AE38) is inside HANGUL
     for (const cp of LATIN) assert.equal(packOf(index, cp), null);
     assert.equal(packOf(index, 0xD7A3), null);  // a syllable the font lacks
-    assert.deepEqual([...packs.keys()].sort(), ['Hang-0', 'Hang-1', 'Hang-2', 'Hani-0', 'Hani-1', 'Kana-0', 'Zyyy-0']);
+    assert.deepEqual([...packs.keys()].sort(), range(0, 6).map((n) => `Test Regular-${n}`));
+    // one sequence through the groups: 3 Hangul packs, 2 Han, 1 katakana, 1 punctuation
+    assert.deepEqual(index.groups.map((g) => [g.script, g.firstPack, g.packCount]),
+        [['Hang', 0, 3], ['Hani', 3, 2], ['Kana', 5, 1], ['Zyyy', 6, 1]]);
 });
 
 test('frequent characters come first, Latin frequency is ignored', () => {
     const {index, packs} = build();
-    const first = [...packs.get('Hang-0')!.glyphs.keys()].slice(0, 3);
+    const first = [...packs.get('Test Regular-0')!.glyphs.keys()].slice(0, 3);
     assert.deepEqual(first, [0xAE38, 0xAC01, 0xAC02]);
-    assert.equal(packOf(index, 0xAE38), 'Hang-0');
-    assert.equal(packOf(index, 0xAC00 + 699), 'Hang-2');
-    assert.equal(packOf(index, 0x4E2D), 'Hani-0');
+    assert.equal(packOf(index, 0xAE38), 'Test Regular-0');
+    assert.equal(packOf(index, 0xAC00 + 699), 'Test Regular-2');
+    assert.equal(packOf(index, 0x4E2D), 'Test Regular-3');
+});
+
+test('an index from 0.1.0, without pack_name, still names packs by script', () => {
+    const group = (script: string, start: number) => fBytes(9, Buffer.concat([
+        fString(1, script), fVarint(2, 0), fPacked(3, [start, 300]), fVarint(6, 2)]));
+    const index = readIndex(Buffer.concat([fVarint(1, 1), fString(2, 'Test Regular'), fString(3, 'abc'),
+        fString(6, 'r8-24'), group('Hang', 0xAC00), group('Hani', 0x4E00)]));
+    assert.equal(packOf(index, 0xAC00), 'Hang-0');
+    assert.equal(packOf(index, 0x4E00 + 299), 'Hani-1');
+});
+
+test('a slash in the font stack does not split the pack file name', () => {
+    const outDir = mkdtempSync(join(tmpdir(), 'cjk-packs-'));
+    const {build} = buildPacks({glyphsDir: writeRanges(HAN), fontstack: 'A/B,C', frequency: '', outDir});
+    const index = readIndex(readFileSync(join(outDir, 'A/B,C', 'index.pbf')));
+    assert.equal(index.fontstack, 'A/B,C');
+    assert.equal(packOf(index, HAN[0]!), 'A_B,C-0');
+    assert.deepEqual(readdirSync(join(outDir, 'A/B,C', build)).sort(), ['A_B,C-0.r8-24.pbf', 'A_B,C-1.r8-24.pbf']);
 });
 
 test('glyph messages are copied byte for byte from the range files', () => {

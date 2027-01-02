@@ -8,6 +8,8 @@ export interface Group {
     script: string;
     keyedBy: number;
     packCount: number;
+    /** number of the group's first pack in the font stack's single sequence */
+    firstPack: number;
     /** [start, end exclusive, codepoints in earlier ranges] */
     ranges: Array<[number, number, number]>;
     /** ranked codepoint -> pack number */
@@ -23,13 +25,15 @@ export interface GlyphIndex {
     formats: string[];
     ascender: number;
     descender: number;
+    /** packs are named {packName}-{number}; empty in indexes from 0.1.0, which name them {script}-{number} */
+    packName: string;
     groups: Group[];
 }
 
 /** Parses index.pbf. Glyph-keyed (shaping) groups are dropped: this plugin packs codepoints only. */
 export function readIndex(data: ArrayBuffer | Uint8Array): GlyphIndex {
     const index: GlyphIndex = {specVersion: 0, fontstack: '', build: '', unicodeVersion: '', formats: [],
-        ascender: 0, descender: 0, groups: []};
+        ascender: 0, descender: 0, packName: '', groups: []};
     new Reader(toBytes(data)).fields((tag, wt, r) => {
         if (tag === 1) index.specVersion = r.varint();
         else if (tag === 2) index.fontstack = r.string();
@@ -41,7 +45,7 @@ export function readIndex(data: ArrayBuffer | Uint8Array): GlyphIndex {
         else if (tag === 9) {
             const g = readGroup(r.message());
             if (g.keyedBy === 0) index.groups.push(g);
-        }
+        } else if (tag === 10) index.packName = r.string();
     });
     if (index.specVersion !== 1) throw new Error(`index spec_version ${index.specVersion} is not 1`);
     return index;
@@ -52,7 +56,7 @@ export function toBytes(data: ArrayBuffer | Uint8Array): Uint8Array {
 }
 
 function readGroup(r: Reader): Group {
-    let script = '', keyedBy = 0, packCount = 0;
+    let script = '', keyedBy = 0, packCount = 0, firstPack = 0;
     let codepoints: number[] = [], ranked: number[] = [];
     r.fields((tag, wt, rr) => {
         if (tag === 1) script = rr.string();
@@ -60,9 +64,10 @@ function readGroup(r: Reader): Group {
         else if (tag === 3) codepoints = wt === 2 ? rr.packed() : [rr.varint()];
         else if (tag === 5) ranked = wt === 2 ? rr.packed() : [rr.varint()];
         else if (tag === 6) packCount = rr.varint();
+        else if (tag === 7) firstPack = rr.varint();
     });
     const rankedPack = decodeRanked(ranked);
-    return {script, keyedBy, packCount, ranges: decodeRanges(codepoints), rankedPack,
+    return {script, keyedBy, packCount, firstPack, ranges: decodeRanges(codepoints), rankedPack,
         rankedSorted: [...rankedPack.keys()].sort((a, b) => a - b)};
 }
 
@@ -115,7 +120,7 @@ function countBelow(sorted: number[], x: number): number {
     return lo;
 }
 
-/** Name of the pack holding cp ("Hang-3"), or null when the index does not cover cp. */
+/** Name of the pack holding cp ("Noto Sans CJK KR Regular-3"), or null when the index does not cover cp. */
 export function packOf(index: GlyphIndex, cp: number): string | null {
     for (const g of index.groups) {
         const range = findRange(g.ranges, cp);
@@ -126,7 +131,7 @@ export function packOf(index: GlyphIndex, cp: number): string | null {
             const t = range[2] + (cp - range[0]) - countBelow(g.rankedSorted, cp);
             n = Math.floor((g.rankedPack.size + t) / PACK_SIZE);
         }
-        return `${g.script}-${n}`;
+        return index.packName ? `${index.packName}-${g.firstPack + n}` : `${g.script}-${n}`;
     }
     return null;
 }

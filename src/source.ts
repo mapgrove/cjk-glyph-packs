@@ -91,7 +91,7 @@ export function createPackSource(options: {
     const getPack = (base: string, stack: string, build: string, name: string) =>
         once(packs, `${base}|${stack}|${build}|${name}`, () => {
             stats.packRequests++;
-            const url = `${base}/${encodeURIComponent(stack)}/${encodeURIComponent(build)}/${name}.${FORMAT}.pbf`;
+            const url = `${base}/${encodeURIComponent(stack)}/${encodeURIComponent(build)}/${encodeURIComponent(name)}.${FORMAT}.pbf`;
             return fetchArrayBuffer(url).then((buf) => {
                 stats.packBytes += buf.byteLength;
                 return readPack(buf);

@@ -71,8 +71,8 @@ most frequent characters together, so one screen needs a handful of files.
 ```
 your glyph PBFs ─┐
                  ├─ cjk-glyph-packs build ─→ packs/{fontstack}/index.pbf               (5–9 KB gzip)
-frequency.tsv  ──┘                           packs/{fontstack}/{build}/Hang-0.r8-24.pbf (256 glyphs each)
-                                                                       Hang-1 … Hani-0 … Kana-0 …
+frequency.tsv  ──┘                           packs/{fontstack}/{build}/{fontstack}-0.r8-24.pbf
+                                                                       {fontstack}-1 …     (256 glyphs each)
 ```
 
 1. **Groups.** Every CJK codepoint of the font stack goes to a group by Unicode script.
@@ -80,7 +80,8 @@ frequency.tsv  ──┘                           packs/{fontstack}/{build}/Han
    - `Zyyy` holds punctuation used only with CJK (ー 「」 、 。 ・).
    - Latin, digits and all other scripts are not packed. They keep using your `glyphs` URL.
 2. **Order.** Within a group, characters are sorted by how often they appear in your map's labels and cut into
-   packs of 256. Characters never seen in the labels follow in codepoint order.
+   packs of 256. Characters never seen in the labels follow in codepoint order. Packs are named after the font
+   stack and numbered in one sequence through all groups.
 3. **Index.** One small file per font stack says which pack holds which codepoint.
 4. **Client.** The plugin hooks into the map library's glyph loading.
    - For a CJK codepoint, it looks up the index bundled with the client (or fetches `index.pbf` once) and
@@ -181,7 +182,7 @@ packs/
   Noto Sans CJK KR Regular/
     index.pbf                       ← which pack holds which codepoint; names the build
     d8fe611600f0/                   ← build id: a hash of the content
-      Hang-0.r8-24.pbf  Hang-1.r8-24.pbf  …  Hani-0.r8-24.pbf  …  Zyyy-0.r8-24.pbf
+      Noto Sans CJK KR Regular-0.r8-24.pbf  …  Noto Sans CJK KR Regular-67.r8-24.pbf
 src/
   cjk-glyph-index.ts                ← the same index.pbf as a module for the client (--embed-index)
 ```
@@ -289,7 +290,7 @@ console.
 
 In the browser's DevTools, open **Network**, filter by `.pbf`, disable the cache and reload. You should see:
 
-- The packs: `Hang-0.r8-24.pbf`, `Hang-1…`, `Hani-0…`. `index.pbf` only once per font stack if the index
+- The packs: `{fontstack}-0.r8-24.pbf`, `{fontstack}-1…`. `index.pbf` only once per font stack if the index
   is not embedded.
 - `0-255.pbf` and a few other ranges. These are Latin, digits and symbols, from your `glyphs` URL as before.
 - No Hangul or Han range files such as `44032-44287.pbf`.

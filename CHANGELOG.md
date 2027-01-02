@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Packs are named after the font stack and numbered in one sequence (`Noto Sans CJK KR Regular-0`, `-1`, …) instead of by script code (`Hang-0`, `Hani-0`, `Zyyy-0`). Their contents and the number of requests do not change.
+- **Upgrade the client before or together with rebuilding the packs.** This version reads packs built by 0.1.0, but a 0.1.0 client does not find packs built by this version and falls back to the `glyphs` URL.
+
 ## 0.1.0 (2026-12-20)
 
 - First release: `installCjkGlyphPacks(map)` for MapLibre GL JS 6.x and Mapbox GL JS 3.x.

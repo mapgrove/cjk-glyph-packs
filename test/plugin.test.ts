@@ -53,7 +53,7 @@ test('CJK comes from packs, everything else from the original', async () => {
     }
     assert.deepEqual(originalCalls, ['A', '1']);
     assert.equal(handle.stats.indexRequests, 1);
-    assert.equal(handle.stats.packRequests, 1);   // 서울 lead Hang-0 by frequency; 가각 fill it after
+    assert.equal(handle.stats.packRequests, 1);   // 서울 lead the first pack by frequency; 가각 fill it after
     handle.uninstall();
     assert.equal(gm._downloadAndCacheRangePromise.name, 'original');
     assert.equal(handle.active, false);
